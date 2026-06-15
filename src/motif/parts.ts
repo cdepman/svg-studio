@@ -121,6 +121,29 @@ export function duplicatePart(motif: Motif, partId: string, newId: string, trans
   return motifWithParts(motif, parts);
 }
 
+/** Copy selected parts as one contiguous paint-order block after the selection. */
+export function duplicatePartsAfterSelection(
+  motif: Motif,
+  copies: { partId: string; newId: string; transform?: PartTransform }[]
+): Motif {
+  if (!motif.parts || copies.length === 0) return motif;
+  const copyById = new Map(copies.map((copy) => [copy.partId, copy]));
+  const selectedIndices = motif.parts
+    .map((part, index) => (copyById.has(part.id) ? index : -1))
+    .filter((index) => index >= 0);
+  if (!selectedIndices.length) return motif;
+  const insertAt = Math.max(...selectedIndices) + 1;
+  const block = motif.parts
+    .filter((part) => copyById.has(part.id))
+    .map((part) => {
+      const copy = copyById.get(part.id)!;
+      return { ...part, id: copy.newId, transform: copy.transform ?? { ...part.transform } };
+    });
+  const parts = motif.parts.slice();
+  parts.splice(insertAt, 0, ...block);
+  return motifWithParts(motif, parts);
+}
+
 /** Remove one or more parts by id (returns a new motif with derived innerHtml). */
 export function removeParts(motif: Motif, ids: Set<string>): Motif {
   if (!motif.parts) return motif;

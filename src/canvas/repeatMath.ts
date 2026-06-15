@@ -1,6 +1,6 @@
 // PURE functions only. This is the one place correctness matters independent of
 // rendering, so it stays free of DOM and React and is unit-tested. PRD §3, §8.
-import type { Box, RepeatParams } from "../types";
+import type { Box, Center, RepeatParams } from "../types";
 
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
@@ -48,6 +48,42 @@ export function instanceOpacity(p: RepeatParams, i: number): number {
   return clamp(1 + i * p.opacityStep, 0, 1);
 }
 
+/**
+ * Re-pivot a layer's repeat around `pivot`, keeping copy 0 exactly where it is
+ * on screen (position, orientation, size). Used when a multi-selection is
+ * radially repeated: every selected layer gets the SAME pivot, so the composite
+ * arrangement revolves as one — the same technique as a single layer, whose
+ * motif parts all share one center. Re-pivoting onto the layer's own center is
+ * the identity.
+ */
+export function repivotParams(
+  params: RepeatParams,
+  center: Center,
+  scale: number,
+  pivot: Center
+): { params: RepeatParams; center: Center } {
+  const a0 = (params.angleOffset * Math.PI) / 180;
+  // Copy 0's anchor in world space: center + scale·R(angleOffset)·(radiusOffset, 0).
+  const ax = center.x + scale * params.radiusOffset * Math.cos(a0);
+  const ay = center.y + scale * params.radiusOffset * Math.sin(a0);
+  const dx = ax - pivot.x;
+  const dy = ay - pivot.y;
+  const radiusOffset = Math.hypot(dx, dy) / (scale || 1);
+  // At radius 0 the spoke direction is undefined; keep the old angle.
+  const angleOffset = radiusOffset < 1e-9 ? params.angleOffset : (Math.atan2(dy, dx) * 180) / Math.PI;
+  // In rotateWithCircle mode copy 0's world rotation is angleOffset + sourceRotation,
+  // so compensate for the new spoke angle; keepUpright cancels the spoke angle
+  // (world rotation = sourceRotation alone) and needs no change.
+  const sourceRotation =
+    params.orientationMode === "rotateWithCircle"
+      ? params.sourceRotation + params.angleOffset - angleOffset
+      : params.sourceRotation;
+  return {
+    params: { ...params, radiusOffset, angleOffset, sourceRotation },
+    center: { x: pivot.x, y: pivot.y },
+  };
+}
+
 /** range(n) -> [0, 1, ..., n-1] */
 export function range(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
@@ -70,11 +106,19 @@ export function subsetIndices(count: number, cap: number): number[] {
 // ---------------------------------------------------------------------------
 // Seam handling
 //
-// Copies paint 0..N-1 and in SVG later = on top, so the over/under relationship
-// is consistent the whole way around EXCEPT the wrap, where the last-painted
-// copy sits over the first — the spiral "wants" the opposite. That single
-// inconsistent adjacency is the seam. It is conserved: you can move it or hide
-// it, never delete it.
+// Copies paint in one order and in SVG later = on top, so the over/under
+// relationship is consistent the whole way around EXCEPT the wrap, where the
+// last-painted copy sits over the first — the spiral "wants" the opposite. That
+// single inconsistent adjacency is THE seam, and it is topologically conserved:
+// no single global paint order can avoid it (the card-loop paradox).
+//
+// We do NOT try to hide it by clipping the ring into pieces (straight radial
+// clip lines slice any motif wide enough to straddle them). Instead the seam is
+// a LOCAL fix: paint every copy once in `paintOrder`, then redraw only the wrap
+// copy (the bottom of the stack) on top, masked by the alpha of its seam
+// neighbour so it shows only in their overlap. That makes the seam junction look
+// identical to every other junction. See LayerArt's tuck pairs. `paintOffset`
+// just chooses which angular gap the (now-hidden) seam lands in.
 // ---------------------------------------------------------------------------
 
 /**
@@ -104,73 +148,24 @@ export function boundsReach(p: RepeatParams, box: Box): number {
   return p.radiusOffset + 0.5 * Math.hypot(box.width, box.height) * maxAbsScale(p);
 }
 
-/** How far a copy reaches inward from its placement point (the anchor sits at
- *  radiusOffset). When this exceeds radiusOffset, copies overlap the layer
- *  center and reach into the opposite half of the ring. */
-export function motifInnerReach(p: RepeatParams, box: Box): number {
-  return 0.5 * Math.hypot(box.width, box.height) * maxAbsScale(p);
-}
-
-/** The seam-tuck split clips the ring into two complementary half-disks centred
- *  on the layer center. That's only valid when copies stay on their own side —
- *  i.e. don't reach past the center. For tightly-packed rings (small radius,
- *  large motif) the copies cross over, so the pie-sector clip would cut a chunk
- *  out of the ring; in that case tuck must be skipped (single normal pass). */
-export function motifCrossesCenter(p: RepeatParams, box: Box): boolean {
-  return motifInnerReach(p, box) > p.radiusOffset;
-}
-
-
-function sectorPath(fromDeg: number, toDeg: number, reach: number): string {
-  const samples = Math.max(2, Math.ceil(Math.abs(toDeg - fromDeg) / 4));
-  const pts: string[] = ["0,0"];
-  for (let s = 0; s <= samples; s++) {
-    const a = ((fromDeg + ((toDeg - fromDeg) * s) / samples) * Math.PI) / 180;
-    pts.push(`${f(reach * Math.cos(a))},${f(reach * Math.sin(a))}`);
-  }
-  return `M ${pts.join(" L ")} Z`;
-}
-
-export interface SeamHalves {
-  /** Clip `d` for the half opposite the seam (excludes the seam angle). */
-  oppHalfD: string;
-  /** Clip `d` for the half containing the seam (excludes the rotated seam). */
-  seamHalfD: string;
-  /** Paint order for the opposite half (normal; its seam is at `seamAngle`). */
-  oppOrder: number[];
-  /** Paint order for the seam half (rotated 180°; its seam is on the far side). */
-  seamOrder: number[];
-}
-
 /**
- * The seam is unavoidable in ANY single global paint order (the card-loop
- * paradox), so we don't use one. We split the ring into two complementary
- * half-disks:
- *
- *  - the half OPPOSITE the chosen seam is drawn in the normal order, whose own
- *    discontinuity sits at `seamAngle` — outside this half, so invisible here;
- *  - the half CONTAINING the seam is drawn in an order rotated by ~N/2, whose
- *    discontinuity sits at `seamAngle + 180°` — outside this half too.
- *
- * The clips are complementary, so every pixel is painted exactly once (no
- * double-blend), and the two boundaries sit 90° from either discontinuity, where
- * the two orders agree on every overlap — so the join is seamless. There is NO
- * depth parameter: the only choice is where to put the (hidden) split.
- *
- * Depends only on params + box, never the center.
+ * The seam-tuck pairs: which copies to redraw on top, and which copy masks each
+ * redraw. The wrap copy (first in the paint order, i.e. the bottom of the stack)
+ * is lifted over the copies it dives under at the seam. `depth` (= seamBlend) is
+ * how many of those top neighbours to cover — 1 fixes the seam itself; >1 also
+ * tucks the wrap copy over deeper neighbours for motifs wide enough to overlap
+ * several. Every pair lifts the SAME wrap copy over a TOP copy, so it can never
+ * invert a junction that was already consistent. Depends only on count + offset.
  */
-export function seamHalves(p: RepeatParams, box: Box, extraReach = 0): SeamHalves {
-  const step = angleStep(p.count);
-  const F = ((Math.round(p.paintOffset) % p.count) + p.count) % p.count;
-  // The fault line is the gap between the last- and first-painted copy.
-  const seamAngle = p.angleOffset + F * step - step / 2;
-  const half = Math.round(p.count / 2);
-  const reach = boundsReach(p, box) + Math.max(0, extraReach) + 8;
-
-  return {
-    oppHalfD: sectorPath(seamAngle + 90, seamAngle + 270, reach),
-    seamHalfD: sectorPath(seamAngle - 90, seamAngle + 90, reach),
-    oppOrder: paintOrder(p.count, F),
-    seamOrder: paintOrder(p.count, (F + half) % p.count),
-  };
+export function seamTuckPairs(count: number, paintOffset: number, depth: number): { top: number; mask: number }[] {
+  if (count < 2) return [];
+  const order = paintOrder(count, paintOffset);
+  const top = order[0]; // the wrap copy: painted first, so currently underneath
+  const n = Math.min(count - 1, Math.max(1, Math.round(depth || 1)));
+  const pairs: { top: number; mask: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    const mask = order[order.length - 1 - k]; // the k-th copy from the top of the stack
+    if (mask !== top) pairs.push({ top, mask });
+  }
+  return pairs;
 }

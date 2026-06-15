@@ -52,6 +52,7 @@ interface CanvasProps {
   onCommitPartTransform: (layerId: string, partId: string, t: PartTransform) => void;
   onCommitPartTransforms: (layerId: string, transforms: Record<string, PartTransform>) => void;
   onDuplicatePart: (layerId: string, partId: string, t: PartTransform) => void;
+  onDuplicateParts: (layerId: string, copies: { partId: string; transform: PartTransform }[]) => void;
   /** Design: a click landing on another layer's artwork selects it. Returns true
    *  when it switched layer (so the overlay skips its marquee). */
   onPickLayer: (clientX: number, clientY: number) => boolean;
@@ -110,6 +111,7 @@ export function Canvas({
   onCommitPartTransform,
   onCommitPartTransforms,
   onDuplicatePart,
+  onDuplicateParts,
   onPickLayer,
   onExitPart,
   motionCss,
@@ -461,10 +463,11 @@ export function Canvas({
       if (layer && !layer.locked) {
         const iEl = closestFromEvent(e, "[data-i]");
         const i = iEl != null ? parseInt(iEl.getAttribute("data-i") ?? "0", 10) : 0;
+        const duplicateModifier = isDuplicateModifierActive();
         if (
           tool === "select" &&
           dblClickTarget === "part" &&
-          !isDuplicateModifierActive() &&
+          !duplicateModifier &&
           (layer.motif.parts?.length ?? 0) > 0
         ) {
           e.preventDefault();
@@ -479,8 +482,8 @@ export function Canvas({
         const last = lastTap.current;
         const isDouble =
           !!last && last.id === id && now - last.t < 350 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6;
-        lastTap.current = isDouble ? null : { id, t: now, x: e.clientX, y: e.clientY };
-        if (isDouble && tool === "select" && dblClickTarget) {
+        lastTap.current = isDouble || duplicateModifier ? null : { id, t: now, x: e.clientX, y: e.clientY };
+        if (isDouble && !duplicateModifier && tool === "select" && dblClickTarget) {
           e.preventDefault();
           if (dblClickTarget === "part") onEnterPartMode(id, i);
           else onComponentSelect(id, i);
@@ -665,6 +668,7 @@ export function Canvas({
                 layer={l}
                 // Proxy only the layers being dragged in a heavy scene.
                 proxy={dragging && selectedIds.has(l.id) && isHeavy(l.params.count, l.motif.weight)}
+                disableTuck={!!designView}
                 animationsMoving={animationsMoving}
               />
             ))}
@@ -803,6 +807,7 @@ export function Canvas({
                 onCommitTransform={(partId, t) => onCommitPartTransform(pl.id, partId, t)}
                 onCommitTransforms={(transforms) => onCommitPartTransforms(pl.id, transforms)}
                 onDuplicatePart={(partId, t) => onDuplicatePart(pl.id, partId, t)}
+                onDuplicateParts={(copies) => onDuplicateParts(pl.id, copies)}
                 setDragging={setDragging}
                 spaceHeldRef={spaceHeld}
                 pinchingRef={pinchingRef}

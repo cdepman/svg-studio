@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { importSvgFromText } from "./importSvg";
 import {
   duplicatePart,
+  duplicatePartsAfterSelection,
   partColor,
   partStrokeColor,
   partStrokeWidth,
@@ -98,6 +99,16 @@ describe("motif parts", () => {
     // inserted right after the original (paint above it)
     expect(out.parts!.findIndex((p) => p.id === "part-copy")).toBe(1);
     expect(out.innerHtml).toContain("scale(1.5)");
+  });
+
+  it("duplicates multiple selected parts as one contiguous block after the selection", () => {
+    const motif = importSvgFromText(ring);
+    const [a, b, c] = motif.parts!.map((p) => p.id);
+    const out = duplicatePartsAfterSelection(motif, [
+      { partId: a, newId: "a-copy" },
+      { partId: b, newId: "b-copy" },
+    ]);
+    expect(out.parts?.map((p) => p.id)).toEqual([a, b, "a-copy", "b-copy", c]);
   });
 
   it("reorders parts (paint order) by id", () => {

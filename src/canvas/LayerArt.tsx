@@ -1,7 +1,8 @@
-// One layer's artwork: its motif def and instances. When tuck is on, the ring is
-// drawn as two complementary half-disks (see seamHalves) so the cyclic-overlap
-// seam is hidden with no double-blend. When off (or in the drag proxy), it's a
-// single normal pass.
+// One layer's artwork: its motif def and instances. Copies are painted once in
+// `paintOrder`. When "hide seam" (tuck) is on, the wrap copy is then redrawn on
+// top, masked by its seam neighbour's alpha, so the one cyclic-overlap seam
+// reads like every other junction (see seamTuckPairs). No ring-wide clipping —
+// nothing gets sliced. The drag proxy skips tuck for speed.
 //
 // React.memo + a stable `layer` reference means a commit that changes ONE layer
 // re-renders only that layer. A center/slider drag mutates the DOM imperatively
@@ -12,9 +13,9 @@ import {
   instanceLocalTransform,
   instanceSpokeTransform,
   instanceTransform,
-  motifCrossesCenter,
+  boundsReach,
   paintOrder,
-  seamHalves,
+  seamTuckPairs,
   subsetIndices,
 } from "./repeatMath";
 import { PROXY_CAP } from "../config";
@@ -28,25 +29,29 @@ interface LayerArtProps {
   layer: Layer;
   /** Render only a representative subset (drag-time fidelity fallback). PRD §9. */
   proxy: boolean;
+  /** Design edits the atomic motif. Seam/tuck clips are repeat-rendering only. */
+  disableTuck?: boolean;
   /** True only while CSS preview playback is actively moving instances. */
   animationsMoving: boolean;
 }
 
-function LayerArtImpl({ layer, proxy }: LayerArtProps) {
+function LayerArtImpl({ layer, proxy, disableTuck = false }: LayerArtProps) {
   const p = layer.params;
   const motifId = `motif-${layer.id}`;
-  const oppClipId = `seam-opp-${layer.id}`;
-  const seamClipId = `seam-half-${layer.id}`;
 
   const animated = isLayerAnimated(layer);
-  // Seam tuck splits the ring into two half-disks; that clip is only valid when
-  // copies stay on their own side of the center. When the motif is big enough to
-  // reach across (small radius / large motif), the pie-sector clip would bite a
-  // chunk out of the ring, so fall back to a single normal pass.
-  const showTuck = p.tuck && !proxy && !motifCrossesCenter(p, layer.motif.box);
-  const halves = showTuck
-    ? seamHalves(p, layer.motif.box, animationReachPadding(layer) + effectsReachPadding(layer))
-    : null;
+  // The seam fix is the same whether still or animated: redraw the wrap copy on
+  // top, masked by a seam neighbour, so it shows only in their overlap. The mask
+  // content tracks any motion because it is a real instance body (the imperative
+  // sweep moves it like every other copy). The drag proxy skips it for speed.
+  const showTuck = p.tuck && !disableTuck && !proxy && p.count > 1;
+  const order = proxy ? subsetIndices(p.count, PROXY_CAP) : paintOrder(p.count, p.paintOffset);
+  const tuckPairs = showTuck
+    ? seamTuckPairs(p.count, p.paintOffset, p.seamBlend).map((pair, k) => ({
+        ...pair,
+        maskId: `seam-tuck-${layer.id}-${k}`,
+      }))
+    : [];
   const e = layer.effects;
   const compositeSpin = !!e?.compositeSpin.enabled;
 
@@ -66,8 +71,15 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
     width: layer.motif.box.width,
     height: layer.motif.box.height,
   };
+  // The mask's userSpaceOnUse box must enclose the moved/scaled/effect-displaced
+  // copy at every frame, else the mask would clip the redraw to a stale window.
+  const maskReach =
+    boundsReach(p, layer.motif.box) +
+    animationReachPadding(layer) / (layer.scale || 1) +
+    effectsReachPadding(layer) +
+    16;
 
-  // `alt` tags the second (seam-half) pass so the two passes are distinguishable;
+  // `alt` tags the seam-tuck redraw so it's distinguishable from the base pass;
   // both carry `instance` so the imperative sweep updates them together. The
   // effects signature is in the key so toggling an effect remounts cleanly.
   const effectSig = e
@@ -76,8 +88,8 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
   const instanceKeyPrefix = animated
     ? `${p.count}:${p.angleOffset}:${p.radiusOffset}:${layer.scale}:${effectSig}`
     : "";
-  const Use = (i: number, alt = false) => (
-    <g key={`${instanceKeyPrefix}:${alt ? `${i}-alt` : i}`}>
+  const InstanceBody = (i: number, alt = false, hit = true, maskSource = false) => (
+    <>
       <g
         data-i={i}
         className="instance-placement"
@@ -96,15 +108,17 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
                 <g className="instance-spin-wrapper">
                   <g className="instance-pulse-wrapper">
                     <g className="instance-follow-wrapper">
-                      <use data-i={i} className={alt ? "instance alt" : "instance"} href={hrefForIndex(i)} />
-                      <rect
-                        data-i={i}
-                        className="instance-hit"
-                        x={hitRect.x}
-                        y={hitRect.y}
-                        width={hitRect.width}
-                        height={hitRect.height}
-                      />
+                      <use data-i={i} className={maskSource ? "instance-mask-source" : alt ? "instance alt" : "instance"} href={hrefForIndex(i)} />
+                      {hit && (
+                        <rect
+                          data-i={i}
+                          className="instance-hit"
+                          x={hitRect.x}
+                          y={hitRect.y}
+                          width={hitRect.width}
+                          height={hitRect.height}
+                        />
+                      )}
                     </g>
                   </g>
                 </g>
@@ -113,6 +127,13 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
           </g>
         </g>
       </g>
+    </>
+  );
+  // `keyId` disambiguates tuck redraws of the SAME copy index (several pairs can
+  // lift the same wrap copy), which would otherwise collide on the React key.
+  const Use = (i: number, alt = false, hit = true, maskId = "", keyId = "") => (
+    <g key={`${instanceKeyPrefix}:${alt ? `${keyId || i}-alt` : i}`} mask={maskId ? `url(#${maskId})` : undefined}>
+      {InstanceBody(i, alt, hit, false)}
     </g>
   );
 
@@ -151,16 +172,21 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
             dangerouslySetInnerHTML={{ __html: recolorMarkup(layer.motif.innerHtml, c) }}
           />
         ))}
-        {halves && (
-          <>
-            <clipPath id={oppClipId} clipPathUnits="userSpaceOnUse">
-              <path data-seam-opp-for={layer.id} d={halves.oppHalfD} />
-            </clipPath>
-            <clipPath id={seamClipId} clipPathUnits="userSpaceOnUse">
-              <path data-seam-half-for={layer.id} d={halves.seamHalfD} />
-            </clipPath>
-          </>
-        )}
+        {tuckPairs.map((pair) => (
+          <mask
+            key={`${pair.maskId}-defs`}
+            id={pair.maskId}
+            maskUnits="userSpaceOnUse"
+            maskContentUnits="userSpaceOnUse"
+            x={-maskReach}
+            y={-maskReach}
+            width={2 * maskReach}
+            height={2 * maskReach}
+            style={{ maskType: "alpha" }}
+          >
+            {InstanceBody(pair.mask, false, false, true)}
+          </mask>
+        ))}
       </defs>
 
       {/* layer-center-root: its translate changes during moves. Each repeated
@@ -172,17 +198,11 @@ function LayerArtImpl({ layer, proxy }: LayerArtProps) {
       >
         <g className={compositeSpin ? `repeat-root composite-spin ${motionClassName(layer.id)}-composite` : "repeat-root"}>
           <g className="repeat-scale" transform={`scale(${layer.scale})`}>
-            {halves ? (
-              <>
-                {/* Half opposite the seam: normal order (its seam is excluded here). */}
-                <g clipPath={`url(#${oppClipId})`}>{halves.oppOrder.map((i) => Use(i))}</g>
-                {/* Half containing the seam: order rotated 180° (its seam is on the
-                    far side, excluded here). Complementary clips => no double-blend. */}
-                <g clipPath={`url(#${seamClipId})`}>{halves.seamOrder.map((i) => Use(i, true))}</g>
-              </>
-            ) : (
-              (proxy ? subsetIndices(p.count, PROXY_CAP) : paintOrder(p.count, p.paintOffset)).map((i) => Use(i))
-            )}
+            {/* Base pass: every copy once, in paint order. */}
+            {order.map((i) => Use(i))}
+            {/* Seam tuck: lift the wrap copy over its seam neighbour(s), each
+                redraw masked to only the overlap, so nothing else is touched. */}
+            {tuckPairs.map((pair) => Use(pair.top, true, false, pair.maskId, pair.maskId))}
           </g>
         </g>
       </g>

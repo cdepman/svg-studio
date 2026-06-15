@@ -1,13 +1,15 @@
 
   :root {
-    --bg:      #0e0e11;
-    --panel:   #16161a;
-    --panel-2: #1c1c21;
-    --panel-3: #24242b;
-    --hover:   #2a2a31;
-    --line:    rgba(255,255,255,0.07);
-    --line-2:  rgba(255,255,255,0.12);
-    --line-3:  rgba(255,255,255,0.18);
+    /* Medium-dark neutral grays (lifted from near-black) so a black swatch/stroke
+       stays clearly distinct from the app chrome. */
+    --bg:      #242429;
+    --panel:   #2e2e34;
+    --panel-2: #37373e;
+    --panel-3: #43434b;
+    --hover:   #4f4f58;
+    --line:    rgba(255,255,255,0.08);
+    --line-2:  rgba(255,255,255,0.14);
+    --line-3:  rgba(255,255,255,0.20);
     --text:    #ededf0;
     --muted:   #9a9aa3;
     --faint:   #65656e;
@@ -59,8 +61,8 @@
 
   /* ============ scrollbars ============ */
   .scroll::-webkit-scrollbar { width: 10px; height: 10px; }
-  .scroll::-webkit-scrollbar-thumb { background: #2c2c34; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
-  .scroll::-webkit-scrollbar-thumb:hover { background: #3a3a44; background-clip: padding-box; }
+  .scroll::-webkit-scrollbar-thumb { background: #41414a; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+  .scroll::-webkit-scrollbar-thumb:hover { background: #52525b; background-clip: padding-box; }
 
   /* ============================================================ TOP BAR */
   .topbar {
@@ -78,7 +80,7 @@
     background: conic-gradient(from 200deg, var(--pink), var(--teal), var(--pink));
     display: grid; place-items: center;
   }
-  .brand-mark::after { content:""; width: 8px; height: 8px; border-radius: 50%; background: #16161a; }
+  .brand-mark::after { content:""; width: 8px; height: 8px; border-radius: 50%; background: var(--panel); }
   .brand-name { font-size: 13px; font-weight: 600; letter-spacing: 0.2px; white-space: nowrap; }
   .brand-dim { color: var(--muted); font-weight: 500; }
 
@@ -215,8 +217,19 @@
   .part-swatch { width: 34px; height: 26px; border-radius: 7px; cursor: pointer; position: relative; overflow: hidden;
     box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3), inset 0 0 0 2px rgba(255,255,255,0.12); }
   .part-swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  /* Transparent fill: a checkerboard with a red "no" slash instead of a colour. */
+  .part-swatch.is-none {
+    background: conic-gradient(#cfcfcf 90deg, #fff 90deg 180deg, #cfcfcf 180deg 270deg, #fff 270deg) 0 0 / 9px 9px;
+  }
+  .part-swatch.is-none::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to top right, transparent calc(50% - 1px), #e44 calc(50% - 1px), #e44 calc(50% + 1px), transparent calc(50% + 1px)); }
   .style-row { display: flex; align-items: center; justify-content: space-between; height: 34px; }
+  .style-end { display: flex; align-items: center; gap: 8px; }
   .style-label { font-size: 12.5px; color: var(--muted); }
+  .none-btn { font-size: 11px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line-2);
+    border-radius: 6px; padding: 3px 8px; line-height: 1; }
+  .none-btn:hover { color: var(--text); border-color: var(--line-3); }
+  .none-btn.is-on { background: var(--mode-weak); border-color: var(--mode); color: var(--text); }
   .part-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .part-field { display: flex; flex-direction: column; gap: 2px; }
   .part-field span { font-family: var(--mono); font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -377,8 +390,8 @@
   .ctl-hint { font-size: 11px; color: var(--faint); line-height: 1.5; margin-top: 7px; }
 
   input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; margin: 0; }
-  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--mode) var(--fill,0%), #2c2c34 var(--fill,0%)); }
-  input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #2c2c34; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--mode) var(--fill,0%), #41414a var(--fill,0%)); }
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #41414a; }
   input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 15px; height: 15px; margin-top: -5.5px; border-radius: 50%; background: #fff; border: 3.5px solid var(--mode); box-shadow: 0 1px 4px rgba(0,0,0,0.5); transition: transform .1s; }
   input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3.5px solid var(--mode); }
   input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.16); }
@@ -417,7 +430,7 @@
   /* toggle (instant) */
   .toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: none; padding: 0; }
   .toggle-label { font-size: 12.5px; color: var(--muted); }
-  .toggle-track { width: 38px; height: 22px; border-radius: 22px; background: #2c2c34; position: relative; flex: none; }
+  .toggle-track { width: 38px; height: 22px; border-radius: 22px; background: #41414a; position: relative; flex: none; }
   .toggle-track.is-on { background: var(--mode); }
   .toggle-knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .14s; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
   .toggle-track.is-on .toggle-knob { left: 19px; }
@@ -623,9 +636,39 @@
   .tool-swatch { width: 38px; height: 28px; border-radius: 8px; cursor: pointer;
     box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3), inset 0 0 0 2px rgba(255,255,255,0.12);
     display: block; position: relative; overflow: hidden; }
-  .tool-swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  /* Fill = solid block; Border = hollow ring (thick colored border, panel center)
-     so the two read as "filled shape" vs "outline" at a glance. */
-  .tool-swatch.fill { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35), inset 0 0 0 2px rgba(255,255,255,0.14); }
-  .tool-swatch.border { background: var(--panel) !important; border: 5px solid var(--text);
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35); }
+  /* Kill the native color-well rendering (iOS draws an oversized round chip that
+     overlaps neighbours) — only our styled hexagon should show. */
+  .tool-swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 2;
+    appearance: none; -webkit-appearance: none; border: none; background: transparent; padding: 0; }
+  /* Fill = a solid HEXAGON; Border = a HEXAGON OUTLINE (ring). Both are flat-top
+     clip-path hexagons with a thin COMPLEMENTARY rim (--rim, the element bg shows
+     through a 1.5px gap) so the swatch stays visible whatever colour is picked.
+     --c is the selected colour; the border adds a panel-coloured ::after hole. */
+  .tool-swatch.fill, .tool-swatch.border {
+    width: 34px; height: 30px; border-radius: 0; border: none; box-shadow: none;
+    align-self: center; background: var(--rim);
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    -webkit-clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  }
+  .tool-swatch.fill::before, .tool-swatch.border::before {
+    content: ""; position: absolute; inset: 1.5px; background: var(--c);
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    -webkit-clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    pointer-events: none; z-index: 0;
+  }
+  /* Border = a hexagon RING with the rim on BOTH edges. The colour ring is a DONUT
+     (evenodd: outer hexagon + inner hexagon hole), so the element's --rim shows
+     through the donut's hole as an inner rim, and through the 1.5px outer gap as
+     the outer rim. ::after fills the very centre with the rail colour (empty hole). */
+  .tool-swatch.border::before {
+    clip-path: polygon(evenodd, 25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%,
+      38% 24%, 62% 24%, 76% 50%, 62% 76%, 38% 76%, 24% 50%, 38% 24%);
+    -webkit-clip-path: polygon(evenodd, 25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%, 25% 0%,
+      38% 24%, 62% 24%, 76% 50%, 62% 76%, 38% 76%, 24% 50%, 38% 24%);
+  }
+  .tool-swatch.border::after {
+    content: ""; position: absolute; inset: 8.5px; background: var(--panel-2);
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    -webkit-clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    pointer-events: none; z-index: 1;
+  }

@@ -49,6 +49,9 @@ interface ControlsProps {
   // Fill & border (Design mode "Style" panel).
   styleEditable: boolean;
   fillValue: string;
+  /** Whether the selection's fill is currently transparent ("no fill"). */
+  fillTransparent: boolean;
+  onSetFillTransparent: (transparent: boolean) => void;
   borderColorValue: string;
   borderWidthValue: number;
   onSetFill: (color: string) => void;
@@ -222,12 +225,11 @@ export function Controls(props: ControlsProps) {
 }
 
 function RepeatGroups({ collapsibleSecondary, ...props }: ControlsProps & { collapsibleSecondary?: boolean }) {
-  const { primary, editable, selectionCount, primaryParamsRef, applyParamDelta, onCommitDelta, onCommitAbsolute, setDragging } = props;
+  const { primary, editable, primaryParamsRef, applyParamDelta, onCommitDelta, onCommitAbsolute, setDragging } = props;
   const p = primary!.params;
   const sliderProps = { primaryParamsRef, applyParamDelta, onCommitDelta, setDragging };
   const bodyKey = props.allSelected ? "__all__" : primary!.id;
   const [secOpen, setSecOpen] = useState(false);
-  const multi = selectionCount > 1;
 
   const secondary = SECONDARY.map((def) => <DeltaSlider key={def.k} def={def} {...sliderProps} />);
 
@@ -242,7 +244,9 @@ function RepeatGroups({ collapsibleSecondary, ...props }: ControlsProps & { coll
     <fieldset className="repeat-groups" disabled={!editable} key={bodyKey} style={{ border: "none", margin: 0, padding: 0, minWidth: 0 }}>
       <section className="group">
         <h2 className="group-title">Repeat <span className="gt-line" /></h2>
-        <ValueSlider label="Count" value={p.count} min={1} max={128} step={1} dim={multi} disabled={multi}
+        {/* Count is a discrete absolute: a multi-selection sets every selected
+            layer to the same count (shown = the primary's). */}
+        <ValueSlider label="Count" value={p.count} min={1} max={128} step={1}
           onChange={(v) => onCommitAbsolute({ count: Math.round(v) })} />
         {core.map((def) => <DeltaSlider key={def.k} def={def} {...sliderProps} />)}
       </section>
@@ -289,10 +293,10 @@ function ArrangeInspector(props: ControlsProps) {
 }
 
 // Design = edit the atomic unit (the motif), with the repeat as a live preview.
-function ColorSwatch({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+function ColorSwatch({ value, onChange, none }: { value: string; onChange: (c: string) => void; none?: boolean }) {
   const hex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000";
   return (
-    <label className="part-swatch" style={{ background: value }}>
+    <label className={`part-swatch${none ? " is-none" : ""}`} style={none ? undefined : { background: value }}>
       <input type="color" value={hex} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
@@ -314,7 +318,11 @@ function DesignInspector(props: ControlsProps) {
           <h2 className="group-title">Style <span className="gt-line" /></h2>
           <div className="style-row">
             <span className="style-label">Fill</span>
-            <ColorSwatch value={props.fillValue} onChange={props.onSetFill} />
+            <span className="style-end">
+              <button className={`none-btn${props.fillTransparent ? " is-on" : ""}`} title="Transparent — no fill"
+                onClick={() => props.onSetFillTransparent(!props.fillTransparent)}>none</button>
+              <ColorSwatch value={props.fillValue} onChange={props.onSetFill} none={props.fillTransparent} />
+            </span>
           </div>
           <div className="style-row">
             <span className="style-label">Border</span>
@@ -322,7 +330,7 @@ function DesignInspector(props: ControlsProps) {
           </div>
           <ValueSlider label="Border thickness" value={props.borderWidthValue} min={0} max={20} step={0.5}
             fmt={(v) => (v === 0 ? "none" : v.toFixed(1))} onChange={props.onSetBorderWidth} />
-          <FxLabel>Selected part(s), or the whole motif when none is picked. 0 = no border.</FxLabel>
+          <FxLabel>Selected part(s), or the whole motif when none is picked. Fill = none or border = 0 → transparent.</FxLabel>
         </section>
       )}
       <section className="group">

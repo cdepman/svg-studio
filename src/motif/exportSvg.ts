@@ -6,10 +6,10 @@ import {
   instanceLocalTransform,
   instanceSpokeTransform,
   instanceTransform,
+  boundsReach,
   maxAbsScale,
-  motifCrossesCenter,
   paintOrder,
-  seamHalves,
+  seamTuckPairs,
 } from "../canvas/repeatMath";
 import { animationReachPadding, centerPathStyles, motionClassName } from "../motion/centerPath";
 import {
@@ -22,9 +22,30 @@ import { recolorMarkup } from "./recolor";
 import type { Layer } from "../types";
 
 const EXPORT_MARGIN = 8;
+const EXPORT_MAX_DISPLAY_SIZE = 720;
+
+const fmt = (value: number) => Number(value.toFixed(3)).toString();
+
+function displaySizeForViewBox(w: number, h: number) {
+  const safeW = Math.max(1, w);
+  const safeH = Math.max(1, h);
+  const scale = Math.min(1, EXPORT_MAX_DISPLAY_SIZE / Math.max(safeW, safeH));
+  return { width: safeW * scale, height: safeH * scale };
+}
+
+function svgRootAttrs(w: number, h: number) {
+  const display = displaySizeForViewBox(w, h);
+  return [
+    `viewBox="0 0 ${fmt(w)} ${fmt(h)}"`,
+    `width="${fmt(display.width)}"`,
+    `height="${fmt(display.height)}"`,
+    `preserveAspectRatio="xMidYMid meet"`,
+    `style="max-width:100%;height:auto;display:block;"`,
+  ].join(" ");
+}
 
 function emptySvg() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${svgRootAttrs(100, 100)}></svg>\n`;
 }
 
 function layerBounds(layer: Layer) {
@@ -56,9 +77,10 @@ function animatedLayerBounds(layer: Layer) {
 function layerMarkup(layer: Layer, animated: boolean): string {
   const { params, center, motif, id } = layer;
   const motifId = `motif-${id}`;
-  // Match LayerArt: skip tuck when copies cross the center (the half-disk clip
-  // would bite a chunk out of the ring).
-  const useTuck = params.tuck && !motifCrossesCenter(params, motif.box);
+  const anim = animated && isLayerAnimated(layer);
+  // Same seam fix as LayerArt, still or animated: redraw the wrap copy on top,
+  // masked by a seam neighbour, so it shows only in the overlap. No clipping.
+  const useTuck = params.tuck && params.count > 1;
 
   // Per-component fill: one recolored def per distinct override color, each
   // overriding <use> pointed at its colored source. Mirrors LayerArt.
@@ -71,45 +93,51 @@ function layerMarkup(layer: Layer, animated: boolean): string {
     return f ? `#${colorDefId.get(f)}` : `#${motifId}`;
   };
 
-  const anim = animated && isLayerAnimated(layer);
-  const useEl = (i: number, alt = false) =>
-    `          <g>
-            <g class="instance-placement" transform="${anim ? instanceSpokeTransform(params, i) : instanceTransform(params, i)}" opacity="${instanceOpacity(params, i)}">
+  const order = paintOrder(params.count, params.paintOffset);
+  const tuckPairs = useTuck
+    ? seamTuckPairs(params.count, params.paintOffset, params.seamBlend).map((pair, k) => ({
+        ...pair,
+        maskId: `seam-tuck-${id}-${k}`,
+      }))
+    : [];
+  const maskReach =
+    boundsReach(params, motif.box) +
+    animationReachPadding(layer) / (layer.scale || 1) +
+    effectsReachPadding(layer) +
+    16;
+
+  const instanceBody = (i: number, alt = false, maskSource = false) =>
+    `            <g class="instance-placement" transform="${anim ? instanceSpokeTransform(params, i) : instanceTransform(params, i)}" opacity="${instanceOpacity(params, i)}">
               <g class="instance-motion-wrapper motion-wrapper ${motionClassName(id)}">
                 <g class="instance-radial-wrapper"${anim ? instanceEffectStyleText(layer, i) : ""}>
                   <g class="instance-wave-wrapper">
                     <g class="instance-local-transform"${anim ? ` transform="${instanceLocalTransform(params, i)}"` : ""}>
                       <g class="instance-spin-wrapper"><g class="instance-pulse-wrapper">
                         <g class="instance-follow-wrapper">
-                          <use${alt ? ' class="alt"' : ""} href="${hrefForIndex(i)}"/>
+                          <use${maskSource ? ' class="instance-mask-source"' : alt ? ' class="alt"' : ""} href="${hrefForIndex(i)}"/>
                         </g>
                       </g></g>
                     </g>
                   </g>
                 </g>
               </g>
-            </g>
+            </g>`;
+
+  const useEl = (i: number, alt = false, maskId = "") =>
+    `          <g${maskId ? ` mask="url(#${maskId})"` : ""}>
+${instanceBody(i, alt, false)}
           </g>`;
 
   let defs = "";
-  let body: string;
-  if (useTuck) {
-    // Two complementary half-disks (see seamHalves) — seamless, no double-blend.
-    const h = seamHalves(
-      params,
-      motif.box,
-      animated ? animationReachPadding(layer) + effectsReachPadding(layer) : 0
-    );
-    const oppClip = `seam-opp-${id}`;
-    const seamClip = `seam-half-${id}`;
-    defs =
-      `\n    <clipPath id="${oppClip}" clipPathUnits="userSpaceOnUse"><path d="${h.oppHalfD}"/></clipPath>` +
-      `\n    <clipPath id="${seamClip}" clipPathUnits="userSpaceOnUse"><path d="${h.seamHalfD}"/></clipPath>`;
-    body =
-      `    <g clip-path="url(#${oppClip})">\n${h.oppOrder.map((i) => useEl(i)).join("\n")}\n    </g>\n` +
-      `    <g clip-path="url(#${seamClip})">\n${h.seamOrder.map((i) => useEl(i, true)).join("\n")}\n    </g>`;
-  } else {
-    body = paintOrder(params.count, params.paintOffset).map((i) => useEl(i)).join("\n");
+  let body = order.map((i) => useEl(i)).join("\n");
+  if (tuckPairs.length) {
+    defs += tuckPairs
+      .map(
+        (pair) =>
+          `\n    <mask id="${pair.maskId}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="${-maskReach}" y="${-maskReach}" width="${2 * maskReach}" height="${2 * maskReach}" style="mask-type: alpha;">\n${instanceBody(pair.mask, false, true)}\n    </mask>`
+      )
+      .join("");
+    body += `\n${tuckPairs.map((pair) => useEl(pair.top, true, pair.maskId)).join("\n")}`;
   }
 
   const colorDefs = overrideColors
@@ -160,7 +188,7 @@ function buildSvgFromLayers(layers: Layer[], animated: boolean): string {
   const body = visible.map((layer) => layerMarkup(layer, animated)).join("\n");
   const style = animated ? [centerPathStyles(visible, true), effectsStyles(visible, true)].filter(Boolean).join("\n") : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${svgRootAttrs(w, h)}>
 ${style ? `<style>${style}\n</style>\n` : ""}<g transform="translate(${-x},${-y})">
 ${body}
 </g>
@@ -211,7 +239,7 @@ export function buildExportSvgFromRenderedLayers(layersRoot: SVGGElement | null)
     })
     .join("\n");
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${svgRootAttrs(w, h)}>
 <g transform="translate(${-x},${-y})">
 ${body}
 </g>

@@ -14,11 +14,9 @@ import {
   instanceLocalTransform,
   instanceSpokeTransform,
   instanceTransform,
-  seamHalves,
 } from "./repeatMath";
 import { GIZMO_DUP_GAP, GIZMO_HANDLE, ROTATE_GAP } from "../config";
-import { animationReachPaddingForGeometry } from "../motion/centerPath";
-import { anyEffectEnabled, effectsReachPaddingForGeometry } from "../motion/effects";
+import { anyEffectEnabled } from "../motion/effects";
 import type { GBounds } from "./selectionBounds";
 import type { Box, Center, LayerAnimation, LayerEffects, RepeatParams } from "../types";
 
@@ -129,15 +127,14 @@ export function useScene(): Scene {
       ) ?? null,
     []
   );
-  const seamClipsOf = useCallback(
-    (id: string): { opp: SVGPathElement | null; seam: SVGPathElement | null } => {
-      const svg = svgRef.current;
-      const esc = cssEscape(id);
-      return {
-        opp: svg?.querySelector<SVGPathElement>(`path[data-seam-opp-for="${esc}"]`) ?? null,
-        seam: svg?.querySelector<SVGPathElement>(`path[data-seam-half-for="${esc}"]`) ?? null,
-      };
-    },
+  // The whole layer node, including its <defs>. The seam-tuck masks live in defs
+  // (outside .layer-center-root) but hold real instance bodies that must move
+  // with their copy during a drag — so the sweep updates placements layer-wide.
+  const layerNodeOf = useCallback(
+    (id: string): SVGGElement | null =>
+      layersRootRef.current?.querySelector<SVGGElement>(
+        `.layer[data-layer-id="${cssEscape(id)}"]`
+      ) ?? null,
     []
   );
 
@@ -195,9 +192,12 @@ export function useScene(): Scene {
         const p: RepeatParams = { ...t.params };
         for (const k in deltas) p[k as NumericParamKey] = t.params[k as NumericParamKey] + deltas[k as NumericParamKey]!;
         const animated = !!t.animation?.enabled || anyEffectEnabled(t.effects);
-        const root = repeatRootOf(t.id);
-        if (root) {
-          root.querySelectorAll<SVGGElement>(".instance-placement").forEach((g) => {
+        // Query the whole layer (base copies + tuck redraws + the in-defs mask
+        // bodies). Copies sharing a data-i get the same transform, which is
+        // exactly right — a mask body must track the copy it masks.
+        const node = layerNodeOf(t.id);
+        if (node) {
+          node.querySelectorAll<SVGGElement>(".instance-placement").forEach((g) => {
             const i = Number(g.dataset.i);
             g.setAttribute("transform", animated ? instanceSpokeTransform(p, i) : instanceTransform(p, i));
             g.setAttribute("opacity", String(instanceOpacity(p, i)));
@@ -208,17 +208,6 @@ export function useScene(): Scene {
               );
             }
           });
-        }
-        const clips = seamClipsOf(t.id);
-        if (clips.opp || clips.seam) {
-          const h = seamHalves(
-            p,
-            t.motifBox,
-            animationReachPaddingForGeometry(p, t.scale, t.animation) +
-              effectsReachPaddingForGeometry(p, t.motifBox, t.effects)
-          );
-          clips.opp?.setAttribute("d", h.oppHalfD);
-          clips.seam?.setAttribute("d", h.seamHalfD);
         }
         const reach = boundsReach(p, t.motifBox) * t.scale;
         minX = Math.min(minX, t.center.x - reach);
@@ -235,7 +224,7 @@ export function useScene(): Scene {
         });
       }
     },
-    [repeatRootOf, seamClipsOf, applyGizmo]
+    [layerNodeOf, applyGizmo]
   );
 
   const applyParamDelta = useCallback(

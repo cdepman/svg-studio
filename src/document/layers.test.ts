@@ -79,21 +79,27 @@ describe("duplicateLayer", () => {
 });
 
 describe("duplicateLayers (multi-select duplicate)", () => {
-  it("inserts each copy above its original, preserving order, and reports new ids", () => {
+  it("inserts the copies as one block below the selection (never interleaved), preserving order", () => {
     const [a, b, c] = [mk("A"), mk("B"), mk("C")];
     const { layers: next, newIds } = duplicateLayers([a, b, c], new Set([a.id, c.id]));
-    expect(ids(next)).toEqual(["A", "A copy", "B", "C", "C copy"]);
+    expect(ids(next)).toEqual(["A copy", "C copy", "A", "B", "C"]);
     expect(newIds).toHaveLength(2);
     // the new ids are exactly the copies
     const copyIds = next.filter((l) => l.name.endsWith("copy")).map((l) => l.id);
     expect(newIds).toEqual(copyIds);
   });
 
+  it("puts the block directly below the bottom-most selected layer", () => {
+    const [a, b, c, d] = [mk("A"), mk("B"), mk("C"), mk("D")];
+    const { layers: next } = duplicateLayers([a, b, c, d], new Set([b.id, d.id]));
+    expect(ids(next)).toEqual(["A", "B copy", "D copy", "B", "C", "D"]);
+  });
+
   it("copies are independent of originals", () => {
     const a = mk("A");
     a.params.count = 10;
     const { layers: next } = duplicateLayers([a], new Set([a.id]));
-    const copy = next[1];
+    const copy = next[0]; // copy lands below (behind) the original
     copy.params.count = 99;
     expect(a.params.count).toBe(10);
   });

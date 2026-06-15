@@ -1,11 +1,11 @@
 // On-canvas editing of a motif's sub-parts. The real motif is instanced via
 // <use>, whose cloned content is inconsistent for hit testing, so this draws an
 // interactive overlay on the representative copy. Click selects; marquee selects
-// multiple parts; handles resize/rotate; Alt-drag on a single part duplicates.
+// multiple parts; handles resize/rotate; Alt-drag duplicates the dragged part(s).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { instanceTransform } from "./repeatMath";
 import { CANCEL_GESTURE_EVENT } from "../config";
-import { partTransformAttr } from "../motif/parts";
+import { paintedPartMarkup, partTransformAttr } from "../motif/parts";
 import { recolorMarkup } from "../motif/recolor";
 import type { Scene } from "./useScene";
 import type { Center, Layer, MotifPart, PartTransform } from "../types";
@@ -30,6 +30,7 @@ interface PartEditLayerProps {
   onCommitTransforms: (transforms: Record<string, PartTransform>) => void;
   /** Alt-drag: copy the part with the gesture's transform applied. */
   onDuplicatePart: (partId: string, t: PartTransform) => void;
+  onDuplicateParts: (copies: { partId: string; transform: PartTransform }[]) => void;
   setDragging: (d: boolean) => void;
   handlePx: number;
   rotateGapPx: number;
@@ -140,6 +141,7 @@ export function PartEditLayer(props: PartEditLayerProps) {
   const toLocal = useCallback((clientX: number, clientY: number): Center => {
     const g = partSpaceRef.current;
     if (!g) return { x: 0, y: 0 };
+    if (typeof g.getScreenCTM !== "function") return { x: clientX, y: clientY };
     const ctm = g.getScreenCTM();
     if (!ctm || typeof DOMPoint === "undefined") return { x: 0, y: 0 };
     const local = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
@@ -193,9 +195,15 @@ export function PartEditLayer(props: PartEditLayerProps) {
       });
     }
     d.latest = next;
-    if (d.alt && d.parts.length === 1) {
-      const part = d.parts[0];
-      ghostRef.current?.setAttribute("transform", partTransformAttr(next[part.id], part.cx, part.cy) ?? "translate(0 0)");
+    if (d.alt) {
+      const ghost = ghostRef.current;
+      if (ghost) {
+        d.parts.forEach((part) => {
+          ghost
+            .querySelector(`[data-part-ghost="${part.id}"]`)
+            ?.setAttribute("transform", partTransformAttr(next[part.id], part.cx, part.cy) ?? "translate(0 0)");
+        });
+      }
     } else {
       paintMany(next);
     }
@@ -225,7 +233,9 @@ export function PartEditLayer(props: PartEditLayerProps) {
       if (!d.clickAdditive) optsRef.current.onSelectParts([], false);
       return;
     }
-    if (d.alt && d.moved && d.parts.length === 1) optsRef.current.onDuplicatePart(d.parts[0].id, d.latest[d.parts[0].id]);
+    if (d.alt && d.moved) {
+      optsRef.current.onDuplicateParts(d.parts.map((part) => ({ partId: part.id, transform: d.latest[part.id] })));
+    }
     else if (d.parts.length === 1) optsRef.current.onCommitTransform(d.parts[0].id, d.latest[d.parts[0].id]);
     else optsRef.current.onCommitTransforms(d.latest);
   }, [onMove]);
@@ -262,7 +272,7 @@ export function PartEditLayer(props: PartEditLayerProps) {
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     const start = toLocal(e.clientX, e.clientY);
     const startTransforms = Object.fromEntries(dragParts.map((part) => [part.id, part.transform]));
-    const alt = (e.altKey || !!optsRef.current.isDuplicateModifierActive?.()) && dragParts.length === 1;
+    const alt = e.altKey || !!optsRef.current.isDuplicateModifierActive?.();
     drag.current = {
       parts: dragParts,
       mode,
@@ -280,9 +290,12 @@ export function PartEditLayer(props: PartEditLayerProps) {
       startClientY: e.clientY,
     };
     if (alt && ghostRef.current) {
-      const part = dragParts[0];
-      ghostRef.current.innerHTML = part.fill ? recolorMarkup(part.baseMarkup, part.fill) : part.baseMarkup;
-      ghostRef.current.setAttribute("transform", partTransformAttr(part.transform, part.cx, part.cy) ?? "translate(0 0)");
+      ghostRef.current.innerHTML = dragParts
+        .map(
+          (part) =>
+            `<g data-part-ghost="${part.id}" transform="${partTransformAttr(part.transform, part.cx, part.cy) ?? "translate(0 0)"}">${paintedPartMarkup(part)}</g>`
+        )
+        .join("");
       ghostRef.current.style.display = "";
     }
     optsRef.current.setDragging(true);

@@ -9,6 +9,7 @@ import { useResizeDrag } from "./canvas/useResizeDrag";
 import { useScene, type DragTargetSpec, type NumericParamKey } from "./canvas/useScene";
 import { useViewport } from "./canvas/useViewport";
 import { layerReach, perLayerBounds, unionBounds } from "./canvas/selectionBounds";
+import { repivotParams } from "./canvas/repeatMath";
 import { Controls } from "./controls/Controls";
 import { LayersPanel, type MoveDir } from "./layers/LayersPanel";
 import { Icon } from "./ui/icons";
@@ -19,7 +20,7 @@ import { MOTIF_LIBRARY, type MotifLibraryItem } from "./motifLibrary";
 import { boxCenter, DEFAULT_FILL, DEFAULT_PENCIL, strokeToFilledPath, type PencilPoint, type PencilSettings } from "./motif/drawnPath";
 import { motifFillColor } from "./motif/recolor";
 import {
-  duplicatePart,
+  duplicatePartsAfterSelection,
   newPartId,
   partColor,
   partStrokeColor,
@@ -55,10 +56,8 @@ import { anyEffectEnabled, effectsStyles } from "./motion/effects";
 import {
   createLayer,
   createLayerGroup,
-  duplicateLayer,
   duplicateLayers,
   groupForLayer,
-  insertAbove,
   moveBackward,
   moveForward,
   moveToBack,
@@ -136,8 +135,39 @@ const DEFAULT_PARAMS: RepeatParams = {
 // Pencil strokes become radial-repeat layers immediately: draw -> tweak repeat.
 // A freshly drawn shape is a SINGLE piece — no repeat. It becomes a radial
 // repeat only in Arrange (bump count) or via "Radialize".
-const DRAWN_PARAMS: RepeatParams = { ...DEFAULT_PARAMS, count: 1 };
+const DRAWN_PARAMS: RepeatParams = { ...DEFAULT_PARAMS, count: 1, radiusOffset: 0, tuck: false, paintOffset: 0 };
 const IMPORT_REPEAT_COUNT = 8;
+
+// A complementary-hue color with a forced contrasting lightness — used as the
+// rim around the rail's hexagon swatches so they stay visible whatever color is
+// picked (and against the dark panel).
+function complementaryColor(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  const ch = (h + 180) % 360;        // complementary hue
+  const cl = l > 0.5 ? 0.18 : 0.88;  // opposite lightness → always contrasts
+  const cs = Math.max(s, 0.55);
+  const c = (1 - Math.abs(2 * cl - 1)) * cs;
+  const x = c * (1 - Math.abs(((ch / 60) % 2) - 1));
+  const mm = cl - c / 2;
+  const rgb =
+    ch < 60 ? [c, x, 0] : ch < 120 ? [x, c, 0] : ch < 180 ? [0, c, x] :
+    ch < 240 ? [0, x, c] : ch < 300 ? [x, 0, c] : [c, 0, x];
+  const hx = (v: number) => Math.round((v + mm) * 255).toString(16).padStart(2, "0");
+  return `#${hx(rgb[0])}${hx(rgb[1])}${hx(rgb[2])}`;
+}
 const IMPORT_TARGET_MOTIF_SIZE = 150;
 
 /** Evenly thin a dense freehand point list down to at most `max` points (keeps
@@ -282,6 +312,10 @@ export default function App() {
   const consumeTouchDuplicate = () => {
     const p = touchDuplicateRef.current;
     if (p.locked && !p.held) setTouchDuplicate((next) => ({ ...next, locked: false }));
+  };
+  const isTouchDuplicateActive = () => {
+    const p = touchDuplicateRef.current;
+    return p.held || p.locked;
   };
 
   // --- Derived selection ---
@@ -604,12 +638,37 @@ export default function App() {
   // --- Editing: absolute (discrete) and delta (continuous) over the selection ---
   const onCommitAbsolute = (partial: Partial<RepeatParams>) => {
     const ids = editableIdsRef.current;
+    // Repeating a multi-selection: first re-pivot every selected layer around
+    // the selection's shared center (each keeps its on-screen placement as
+    // copy 0), so the composite arrangement revolves as one — the same
+    // technique as a single layer, whose motif parts all share one center.
+    let pivot: Center | null = null;
+    if (partial.count != null && ids.size > 1) {
+      const selected = docRef.current.layers.filter((l) => ids.has(l.id));
+      const u = unionBounds(selected);
+      if (u && selected.some((l) => Math.hypot(l.center.x - u.cx, l.center.y - u.cy) > 0.5)) {
+        pivot = { x: u.cx, y: u.cy };
+      }
+    }
     updateLayers((ls) =>
-      ls.map((l) =>
-        ids.has(l.id)
-          ? { ...l, params: { ...l.params, ...partial }, updatedAt: Date.now() }
-          : l
-      )
+      ls.map((l) => {
+        if (!ids.has(l.id)) return l;
+        const repivoted = pivot ? repivotParams(l.params, l.center, l.scale, pivot) : null;
+        const nextParams = { ...(repivoted?.params ?? l.params), ...partial };
+        if (
+          partial.count != null &&
+          ids.size === 1 &&
+          l.params.count <= 1 &&
+          nextParams.count > 1 &&
+          nextParams.radiusOffset === 0
+        ) {
+          // Single layer at radius 0: push the new copies out into a ring so
+          // they don't stack. A multi-selection keeps its arrangement instead.
+          nextParams.radiusOffset = DEFAULT_PARAMS.radiusOffset;
+          nextParams.tuck = DEFAULT_PARAMS.tuck;
+        }
+        return { ...l, params: nextParams, center: repivoted?.center ?? l.center, updatedAt: Date.now() };
+      })
     );
   };
   const onCommitDelta = (key: NumericParamKey, delta: number) => {
@@ -677,7 +736,7 @@ export default function App() {
     },
     // Option/Alt at grab: duplicate the selected layers in place and select the
     // copies, so the resize then continues on the new layers. PRD alt-drag.
-    isDuplicateModifierActive: () => touchDuplicateActiveRef.current,
+    isDuplicateModifierActive: isTouchDuplicateActive,
     onDuplicate: () => {
       const ids = editableIdsRef.current;
       if (ids.size === 0) return;
@@ -724,10 +783,12 @@ export default function App() {
       : null;
 
   // --- Color ---
+  // A part's effective fill, ignoring the "none" (transparent) sentinel.
+  const solidFill = (c: string | null) => (c && c !== "none" ? c : null);
   // The swatch reflects the edited part, else the edited component, else the
   // selected layer, else the default. Changing it sets the matching override.
   const swatchColor = editedPart
-    ? partColor(editedPart) ?? fillColor
+    ? solidFill(partColor(editedPart)) ?? fillColor
     : componentEdit && componentLayer
     ? componentLayer.components[componentEdit.index]?.fill ?? motifFillColor(componentLayer.motif) ?? fillColor
     : primary && primary.visible && !primary.locked
@@ -824,10 +885,24 @@ export default function App() {
     setStrokeWidth(width);
     applyMotifEdit((m, id) => setPartStrokeWidth(m, id, width), (m) => setMotifStrokeWidth(m, width), "border-width");
   }
+  // No fill: set the fill to "none" (transparent). Toggling back restores the
+  // working fill colour — the analogue of border thickness 0.
+  function setFillTransparent(transparent: boolean) {
+    if (transparent) {
+      applyMotifEdit((m, id) => setPartFill(m, id, "none"), (m) => recolorMotif(m, "none"), "fill");
+    } else {
+      applyColor(fillColor);
+    }
+  }
   // Current border values shown in the Style panel: the single edited part's, else
   // the working defaults.
   const borderColorValue = editedPart ? partStrokeColor(editedPart) ?? strokeColor : strokeColor;
   const borderWidthValue = editedPart ? partStrokeWidth(editedPart) ?? strokeWidth : strokeWidth;
+  // Fill is transparent when the edited part (or every part of the motif) has no
+  // solid fill (its fill is the "none" sentinel or absent).
+  const fillTransparent = editedPart
+    ? !solidFill(partColor(editedPart))
+    : !!primary?.motif.parts?.length && primary.motif.parts.every((part) => !solidFill(partColor(part)));
 
   // --- Selection actions ---
   const selectSingle = (id: string, additive = false) => {
@@ -924,7 +999,7 @@ export default function App() {
       selectSingle(id, true);
       return;
     }
-    const duplicateOnGrab = e.altKey || touchDuplicateActiveRef.current;
+    const duplicateOnGrab = e.altKey || isTouchDuplicateActive();
     const groupIds = groupForLayer(docRef.current.groups, id)?.layerIds ?? [id];
     const alreadySelected = selectedSet.has(id);
     const moveIds = alreadySelected
@@ -1027,8 +1102,9 @@ export default function App() {
   // How many selected layers actually carry an animation (for the Clear label).
   const clearableCount = editableSelected.filter((l) => !!l.animation?.enabled || anyEffectEnabled(l.effects)).length;
 
-  // Switch editor mode, tidying up mode-specific edit state. Component edit
-  // belongs to Arrange, part edit to Design; neither should leak across.
+  // Switch editor mode, tidying up mode-specific edit state. Mode changes must
+  // not re-frame the canvas: Design/Arrange/Animate are editing contexts on the
+  // same scene, not separate places that teleport the user's view.
   const switchMode = (m: EditorMode) => {
     if (m !== "animate") {
       setPlayingIds(new Set());
@@ -1036,12 +1112,6 @@ export default function App() {
     }
     setComponentEdit(null);
     setPartEdit(null);
-    // Re-frame on the design↔(arrange/animate) transition: Design centers the
-    // active motif (copy 0) for editing; the others fit the whole repeat.
-    if (primary) {
-      if (m === "design" && mode !== "design") frameMotif(primary);
-      else if (m !== "design" && mode === "design") fitLayerToView(primary);
-    }
     setMode(m);
   };
 
@@ -1198,18 +1268,13 @@ export default function App() {
   }
   function onDuplicate(id: string) {
     commitDocument((doc) => {
-      const original = doc.layers.find((l) => l.id === id);
-      if (!original) return doc;
-      const copy = duplicateLayer(original);
-      return {
-        ...doc,
-        layers: insertAbove(doc.layers, copy, id),
-        selectedIds: [copy.id],
-      };
+      const { layers: next, newIds } = duplicateLayers(doc.layers, new Set([id]));
+      if (newIds.length === 0) return doc;
+      return { ...doc, layers: next, selectedIds: newIds };
     });
   }
-  // Duplicate every selected layer at once (the toolbar action + ⌘D). Each copy
-  // lands directly above its original; the copies become the new selection.
+  // Duplicate every selected layer at once (the toolbar action + ⌘D). The copies
+  // land as one block below the selection and become the new selection.
   function onDuplicateSelected() {
     commitDocument((doc) => {
       if (doc.selectedIds.length === 0) return doc;
@@ -1318,12 +1383,20 @@ export default function App() {
   };
   // Alt-drag a part to copy it: the copy takes the gesture's transform; select it.
   const onDuplicatePart = (layerId: string, partId: string, transform: PartTransform) => {
-    const newId = newPartId();
+    onDuplicateParts(layerId, [{ partId, transform }]);
+  };
+  const onDuplicateParts = (layerId: string, copies: { partId: string; transform: PartTransform }[]) => {
+    if (!copies.length) return;
+    const mapping = copies.map((copy) => ({ ...copy, newId: newPartId() }));
     consumeTouchDuplicate();
     updateLayers((ls) =>
-      updateLayer(ls, layerId, (l) => ({ ...l, motif: duplicatePart(l.motif, partId, newId, transform), updatedAt: Date.now() }))
+      updateLayer(ls, layerId, (l) => ({
+        ...l,
+        motif: duplicatePartsAfterSelection(l.motif, mapping),
+        updatedAt: Date.now(),
+      }))
     );
-    setPartEdit((prev) => ({ layerId, partIds: [newId], index: prev?.layerId === layerId ? prev.index : 0 }));
+    setPartEdit((prev) => ({ layerId, partIds: mapping.map((m) => m.newId), index: prev?.layerId === layerId ? prev.index : 0 }));
   };
   // Toolbar "Duplicate" while editing parts: copy each selected part (nudged so
   // the copy is visible) and select the copies.
@@ -1333,12 +1406,11 @@ export default function App() {
     const mapping = pe.partIds.map((partId) => ({ partId, newId: newPartId() }));
     updateLayers((ls) =>
       updateLayer(ls, pe.layerId, (l) => {
-        let motif = l.motif;
-        for (const { partId, newId } of mapping) {
-          const src = motif.parts?.find((p) => p.id === partId);
-          if (!src) continue;
-          motif = duplicatePart(motif, partId, newId, { ...src.transform, tx: src.transform.tx + 8, ty: src.transform.ty + 8 });
-        }
+        const copies = mapping.flatMap(({ partId, newId }) => {
+          const src = l.motif.parts?.find((p) => p.id === partId);
+          return src ? [{ partId, newId, transform: { ...src.transform, tx: src.transform.tx + 8, ty: src.transform.ty + 8 } }] : [];
+        });
+        const motif = duplicatePartsAfterSelection(l.motif, copies);
         return { ...l, motif, updatedAt: Date.now() };
       })
     );
@@ -1662,11 +1734,13 @@ export default function App() {
                 <button className={`tool-btn${tool === "pencil" ? " is-active" : ""}`} onClick={() => switchTool(tool === "pencil" ? "select" : "pencil")} title="Pencil — draw a path (P)">{Icon.pen()}</button>
                 <button className="tool-btn" onClick={pickColor} title="Eyedropper — pick a color from screen">{Icon.eyedropper({ size: 18 })}</button>
                 <div className="tool-rail-sep" />
-                <label className="tool-swatch fill" title="Fill" style={{ background: swatchColor }}>
+                <label className="tool-swatch fill" title="Fill"
+                  style={{ ["--c" as string]: swatchColor, ["--rim" as string]: complementaryColor(swatchColor) } as React.CSSProperties}>
                   <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(swatchColor) ? swatchColor : "#000000"}
                     onChange={(e) => applyColor(e.target.value)} />
                 </label>
-                <label className="tool-swatch border" title="Border" style={{ borderColor: borderColorValue }}>
+                <label className="tool-swatch border" title="Border"
+                  style={{ ["--c" as string]: borderColorValue, ["--rim" as string]: complementaryColor(borderColorValue) } as React.CSSProperties}>
                   <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(borderColorValue) ? borderColorValue : "#000000"}
                     onChange={(e) => applyStrokeColor(e.target.value)} />
                 </label>
@@ -1741,6 +1815,7 @@ export default function App() {
           onCommitPartTransform={onSetPartTransform}
           onCommitPartTransforms={onSetPartTransforms}
           onDuplicatePart={onDuplicatePart}
+          onDuplicateParts={onDuplicateParts}
             onPickLayer={pickLayerAt}
             onExitPart={() => setPartEdit(null)}
             motionCss={motionCss}
@@ -1762,7 +1837,7 @@ export default function App() {
             onMarqueeSelect={onMarqueeSelect}
             onMotionPathDrawn={onMotionPathDrawn}
             onSelectLayersByRect={selectLayersByRect}
-            isDuplicateModifierActive={() => touchDuplicateActiveRef.current}
+            isDuplicateModifierActive={isTouchDuplicateActive}
             onResizePointerDown={onResizePointerDown}
             onRotatePointerDown={onRotatePointerDown}
             onZoom={zoomAt}
@@ -1822,6 +1897,8 @@ export default function App() {
           onUpdateEffects={updateEffects}
           styleEditable={editableForControls || (partEdit?.partIds.length ?? 0) > 0}
           fillValue={swatchColor}
+          fillTransparent={fillTransparent}
+          onSetFillTransparent={setFillTransparent}
           borderColorValue={borderColorValue}
           borderWidthValue={borderWidthValue}
           onSetFill={applyColor}

@@ -6,6 +6,7 @@ import { unionBounds } from "./selectionBounds";
 import { importSvgFromText } from "../motif/importSvg";
 import { DEFAULT_MOTIF_SVG } from "../defaultMotif";
 import { createLayer } from "../document/layers";
+import { createCenterPathAnimation } from "../motion/centerPath";
 import type { Layer, RepeatParams } from "../types";
 
 const params: RepeatParams = {
@@ -29,7 +30,7 @@ function layer(overrides: Partial<Layer> = {}): Layer {
   };
 }
 
-function Host({ layers, selected }: { layers: Layer[]; selected: Set<string> }) {
+function Host({ layers, selected, designView = null }: { layers: Layer[]; selected: Set<string>; designView?: "context" | "isolated" | null }) {
   const scene = useScene();
   const editable = layers.filter((l) => selected.has(l.id) && l.visible && !l.locked);
   const gizmo = unionBounds(editable);
@@ -39,7 +40,7 @@ function Host({ layers, selected }: { layers: Layer[]; selected: Set<string> }) 
       selectedIds={selected}
       gizmo={gizmo}
       selectionBoxes={[]}
-      designView={null}
+      designView={designView}
       dblClickTarget="component"
       componentEdit={null}
       onComponentSelect={() => {}}
@@ -52,6 +53,7 @@ function Host({ layers, selected }: { layers: Layer[]; selected: Set<string> }) 
       onCommitPartTransform={() => {}}
       onCommitPartTransforms={() => {}}
       onDuplicatePart={() => {}}
+      onDuplicateParts={() => {}}
       onPickLayer={() => false}
       onExitPart={() => {}}
       motionCss=""
@@ -98,6 +100,32 @@ describe("Canvas layer stack + selection gizmo", () => {
     expect(html).toContain("gizmo-frame");
     expect((html.match(/gizmo-handle/g) ?? []).length).toBe(4);
     expect(html).toContain("gizmo-rotate-knob");
+  });
+
+  it("tucks the seam with a mask in Arrange, and disables it in Design mode", () => {
+    const a = layer({ id: "a", params: { ...params, tuck: true, count: 24, radiusOffset: 200 } });
+    const arrangeHtml = renderToString(<Host layers={[a]} selected={new Set(["a"])} />);
+    expect(arrangeHtml).toContain("seam-tuck-a-0");
+    const designHtml = renderToString(<Host layers={[a]} selected={new Set(["a"])} designView="context" />);
+    // Design edits the atomic motif, so the repeat-only seam tuck is suppressed.
+    expect(designHtml).not.toContain("seam-tuck-a");
+  });
+
+  it("never slices the ring with clips — the seam tuck is mask-only (still + animated)", () => {
+    // A motif that crosses the center (huge box, tiny radius) is the case the
+    // old half-disk clip sliced visibly. The fix uses NO clip at all here.
+    const wide = { ...params, tuck: true, count: 24, radiusOffset: 40 };
+    const bigMotif = { ...importSvgFromText(DEFAULT_MOTIF_SVG), box: { x: 0, y: 0, width: 400, height: 400 }, anchorX: 200, anchorY: 200 };
+    const still = layer({ id: "a", params: wide, motif: bigMotif });
+    const a = { ...still, animation: createCenterPathAnimation(still, { x: 120, y: 40 }) };
+    for (const l of [still, a]) {
+      const html = renderToString(<Host layers={[l]} selected={new Set(["a"])} />);
+      expect(html).not.toContain("clipPath"); // nothing carves the ring
+      expect(html).not.toContain("clip-path");
+      expect(html).not.toContain("seam-opp-a");
+      expect(html).not.toContain("seam-half-a");
+      expect(html).toContain("seam-tuck-a-0"); // seam still hidden, via mask
+    }
   });
 
   it("draws no gizmo for a selected locked layer (art still shows)", () => {

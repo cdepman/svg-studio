@@ -88,25 +88,22 @@ export function duplicateLayer(layer: Layer): Layer {
 }
 
 /**
- * Duplicate every layer in `ids` in one pass, inserting each copy directly above
- * its original and preserving relative order. Returns the new array and the ids
- * of the copies (to select them). PRD §9.
+ * Duplicate every layer in `ids` in one pass. The copies land as ONE contiguous
+ * block directly below (behind) the bottom-most selected layer, preserving the
+ * originals' relative order — never interleaved among the originals. Returns
+ * the new array and the ids of the copies (to select them). PRD §9.
  */
 export function duplicateLayers(
   layers: Layer[],
   ids: Set<string>
 ): { layers: Layer[]; newIds: string[] } {
-  const out: Layer[] = [];
-  const newIds: string[] = [];
-  for (const l of layers) {
-    out.push(l);
-    if (ids.has(l.id)) {
-      const copy = duplicateLayer(l);
-      out.push(copy);
-      newIds.push(copy.id);
-    }
-  }
-  return { layers: out, newIds };
+  const insertAt = layers.findIndex((l) => ids.has(l.id));
+  if (insertAt < 0) return { layers: [...layers], newIds: [] };
+  const copies = layers.filter((l) => ids.has(l.id)).map(duplicateLayer);
+  return {
+    layers: [...layers.slice(0, insertAt), ...copies, ...layers.slice(insertAt)],
+    newIds: copies.map((c) => c.id),
+  };
 }
 
 export function createLayerGroup(

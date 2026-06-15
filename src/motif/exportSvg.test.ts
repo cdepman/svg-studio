@@ -81,6 +81,20 @@ describe("buildExportSvg (PRD §14)", () => {
     expect(svg).toContain('<g transform="translate(');
   });
 
+  it("caps the exported display size while preserving the full vector viewBox", () => {
+    const a = mk({ id: "a", params: { ...params, radiusOffset: 4000 } });
+    const svg = buildExportSvg([a]);
+    const attrs = svg.match(/viewBox="0 0 ([^"]+) ([^"]+)" width="([^"]+)" height="([^"]+)"/);
+    expect(attrs).toBeTruthy();
+    const [, viewW, viewH, width, height] = attrs!;
+    expect(parseFloat(viewW)).toBeGreaterThan(1200);
+    expect(parseFloat(viewH)).toBeGreaterThan(1200);
+    expect(parseFloat(width)).toBeLessThanOrEqual(720);
+    expect(parseFloat(height)).toBeLessThanOrEqual(720);
+    expect(svg).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(svg).toContain("max-width:100%");
+  });
+
   it("returns an empty (but valid) svg when nothing is visible", () => {
     const a = mk({ id: "a", visible: false });
     const svg = buildExportSvg([a]);
@@ -189,15 +203,22 @@ describe("buildExportSvg (PRD §14)", () => {
     expect(stat).not.toContain("--spin-delay");
   });
 
-  it("animated export keeps tuck clips outside the moving wrappers", () => {
-    const a = mk({ id: "a", params: { ...params, tuck: true, seamBlend: 2 } });
-    a.animation = createCenterPathAnimation(a, { x: 110, y: 70 });
+  it("hides the seam with local overlap masks (no ring-wide clipping), still or animated", () => {
+    const make = () => mk({ id: "a", params: { ...params, tuck: true, seamBlend: 2 } });
 
-    const svg = buildAnimatedExportSvg([a]);
-    expect(svg).toContain('clip-path="url(#seam-opp-a)"');
-    expect(svg).toContain('clip-path="url(#seam-half-a)"');
-    expect(svg).not.toContain('class="instance-motion-wrapper motion-wrapper motion-a" clip-path=');
-    expect(svg).toContain('class="alt"');
-    expect((svg.match(/class="instance-motion-wrapper motion-wrapper motion-a"/g) ?? []).length).toBe(8);
+    for (const svg of [buildExportSvg([make()]), (() => {
+      const a = make();
+      a.animation = createCenterPathAnimation(a, { x: 110, y: 70 });
+      return buildAnimatedExportSvg([a]);
+    })()]) {
+      // No half-disk sector clips slicing the ring, and no window clip either.
+      expect(svg).not.toContain('clip-path="url(#seam-');
+      expect(svg).not.toContain("moving-tuck-window");
+      // The seam tuck is a masked redraw of the wrap copy.
+      expect(svg).toContain('id="seam-tuck-a-0"');
+      expect(svg).toContain('mask="url(#seam-tuck-a-0)"');
+      expect(svg).toContain('class="instance-mask-source"');
+      expect(svg).toContain('class="alt"');
+    }
   });
 });

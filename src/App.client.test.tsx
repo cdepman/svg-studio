@@ -58,6 +58,24 @@ const valByLabel = (label: string) => {
   );
   return ctl?.querySelector(".ctl-val")?.textContent;
 };
+const placementTransforms = (root: Element | Document = canvas()) =>
+  Array.from(root.querySelectorAll(".instance-placement")).map((e) => e.getAttribute("transform") ?? "");
+const setCanvasRect = (width = 1000, height = 800) => {
+  Object.defineProperty(canvas(), "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      toJSON: () => ({}),
+    }),
+  });
+};
 
 function setRange(input: Element, value: number) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
@@ -101,6 +119,67 @@ describe("App layer interactions", () => {
     expect(partRows().length).toBe(startCount);
   });
 
+  it("Design: duplicated part selections are inserted as a block below the selection", () => {
+    const partRows = () => Array.from(container.querySelectorAll(".layer-row.part-row"));
+    const ctxBtn = (label: string) =>
+      Array.from(container.querySelectorAll(".ctx-toolbar button")).find((b) => b.textContent?.includes(label));
+    const startCount = partRows().length;
+    expect(startCount).toBeGreaterThan(2);
+    act(() => partRows()[0].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    act(() => partRows()[1].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, shiftKey: true })));
+    click(ctxBtn("Duplicate"));
+    const rowsAfter = partRows();
+    expect(rowsAfter).toHaveLength(startCount + 2);
+    expect(rowsAfter[0].className).not.toContain("selected");
+    expect(rowsAfter[1].className).not.toContain("selected");
+    expect(rowsAfter[2].className).toContain("selected");
+    expect(rowsAfter[3].className).toContain("selected");
+  });
+
+  it("Design: Alt-dragging a part duplicates it", () => {
+    const partRows = () => Array.from(container.querySelectorAll(".layer-row.part-row"));
+    const startCount = partRows().length;
+    expect(startCount).toBeGreaterThan(0);
+    const part = container.querySelector(".part-hit-shape")!;
+    act(() => part.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, button: 0, altKey: true })));
+    act(() => window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 132, clientY: 118, altKey: true })));
+    act(() => window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 132, clientY: 118, altKey: true })));
+    expect(partRows()).toHaveLength(startCount + 1);
+    expect(partRows()[1].className).toContain("selected");
+  });
+
+  it("Design: Alt-dragging selected parts previews a copy without moving the originals", () => {
+    const partRows = () => Array.from(container.querySelectorAll(".layer-row.part-row"));
+    const startCount = partRows().length;
+    expect(startCount).toBeGreaterThan(2);
+    act(() => partRows()[0].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    act(() => partRows()[1].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, shiftKey: true })));
+    const hit = container.querySelector(".part-hit-shape") as SVGGElement;
+    const firstPartId = hit.getAttribute("data-part-hit")!;
+    const original = canvas().querySelector(`[data-part-render="${firstPartId}"]`)!;
+    const originalTransform = original.getAttribute("transform");
+    act(() => hit.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, button: 0, altKey: true })));
+    act(() => window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 132, clientY: 118, altKey: true })));
+    expect(original.getAttribute("transform")).toBe(originalTransform);
+    expect(container.querySelector(`[data-part-ghost="${firstPartId}"]`)?.getAttribute("transform")).not.toBe(originalTransform);
+    act(() => window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 132, clientY: 118, altKey: true })));
+    expect(partRows()).toHaveLength(startCount + 2);
+  });
+
+  it("Style panel can make a part's fill transparent (no fill)", () => {
+    // Default Design mode; select a part so the Style panel targets it.
+    const partRows = () => Array.from(container.querySelectorAll(".layer-row.part-row"));
+    act(() => partRows()[0].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    const noneBtn = () => Array.from(container.querySelectorAll(".none-btn")).find((b) => b.textContent === "none") as HTMLButtonElement;
+    expect(noneBtn().className).not.toContain("is-on");
+    click(noneBtn());
+    expect(noneBtn().className).toContain("is-on"); // transparent now
+    expect(container.querySelector(".part-swatch.is-none")).toBeTruthy();
+    expect(canvas().innerHTML).toContain('fill="none"'); // rendered with no fill
+    click(noneBtn()); // back to a colour
+    expect(noneBtn().className).not.toContain("is-on");
+  });
+
   it("New Layer adds a second layer and selects it", () => {
     setMode("arrange");
     newLayer();
@@ -109,14 +188,14 @@ describe("App layer interactions", () => {
     expect(rows()[0].className).toContain("selected");
   });
 
-  it("Duplicate adds a copy and selects the new layer", () => {
+  it("Duplicate adds a copy below the original and selects the new layer", () => {
     setMode("arrange");
     click(button("Duplicate"));
     expect(rows()).toHaveLength(2);
     expect(container.textContent).toContain("Radial Repeat 1 copy");
-    expect(rows()[0].textContent).toContain("Radial Repeat 1 copy");
-    expect(rows()[0].className).toContain("selected");
-    expect(rows()[1].className).not.toContain("selected");
+    expect(rows()[1].textContent).toContain("Radial Repeat 1 copy");
+    expect(rows()[1].className).toContain("selected");
+    expect(rows()[0].className).not.toContain("selected");
   });
 
   it("Duplicate acts on the whole selection when multiple are selected", () => {
@@ -255,6 +334,18 @@ describe("App layer interactions", () => {
     expect(canvas().querySelector("style")?.textContent ?? "").not.toContain("@keyframes");
   });
 
+  it("switching editing contexts preserves the current pan and zoom", () => {
+    setCanvasRect();
+    const panZoom = () => Array.from(canvas().children).find((el) => el.tagName.toLowerCase() === "g")!;
+    const before = panZoom().getAttribute("transform");
+    setMode("arrange");
+    expect(panZoom().getAttribute("transform")).toBe(before);
+    setMode("animate");
+    expect(panZoom().getAttribute("transform")).toBe(before);
+    setMode("design");
+    expect(panZoom().getAttribute("transform")).toBe(before);
+  });
+
   it("adds an animation to every selected layer at once", () => {
     setMode("arrange");
     newLayer(); // 2 layers
@@ -264,15 +355,18 @@ describe("App layer interactions", () => {
     // both layers now report animation in the panel meta
     expect((container.textContent?.match(/· anim/g) ?? []).length).toBe(2);
     // and both have animated repeat wrappers on the canvas
-    expect(canvas().querySelectorAll(".instance-motion-wrapper.motion-wrapper").length).toBe(48); // 2 layers × 12 × 2 passes
+    expect(canvas().querySelectorAll("use.instance:not(.alt)")).toHaveLength(24); // 2 layers × 12 real copies
+    expect(canvas().querySelectorAll("mask[id^='seam-tuck-']")).toHaveLength(4); // 2 layers × seamBlend 2 overlap masks
   });
 
-  it("keeps the tucked still-frame ordering when entering animation edit mode", () => {
+  it("does not use seam clip paths once a layer has animation", () => {
     setMode("animate");
-    click(button("Add motion path"));
-    expect(canvas().querySelectorAll("clipPath[id^='seam-']")).toHaveLength(2);
+    drawMotionPath();
+    expect(canvas().querySelectorAll("clipPath[id^='seam-']")).toHaveLength(0);
     expect(instances()).toHaveLength(12);
-    expect(canvas().querySelectorAll(".instance-motion-wrapper.motion-wrapper")).toHaveLength(24);
+    expect(canvas().querySelectorAll("mask[id^='seam-tuck-']")).toHaveLength(2);
+    expect(canvas().querySelectorAll("use.instance-mask-source")).toHaveLength(2);
+    expect(canvas().querySelectorAll("use.instance.alt")).toHaveLength(2);
   });
 
   it("draws a freehand motion path", () => {
@@ -327,16 +421,20 @@ describe("App layer interactions", () => {
     expect(container.textContent).toContain("All layers (2)");
   });
 
-  it("count edits a single layer, and is disabled (blank) for a multi-selection", () => {
+  it("count edits a single layer, and a multi-selection sets every layer's count", () => {
     setMode("arrange");
     expect(instances()).toHaveLength(12);
     expect(sliderByLabel("Count").disabled).toBe(false);
     setRange(sliderByLabel("Count"), 6);
     expect(instances()).toHaveLength(6);
-    newLayer();
+    expect(placementTransforms().some((t) => t.includes("translate(140,0)") && !t.includes("translate(0,0)"))).toBe(true);
+    // Multi-selection: Count stays editable and applies to ALL selected layers.
+    newLayer(); // a fresh 12-count layer
     selectAll();
-    expect(sliderByLabel("Count").disabled).toBe(true);
-    expect(valByLabel("Count")).toBe("—");
+    expect(sliderByLabel("Count").disabled).toBe(false);
+    setRange(sliderByLabel("Count"), 8);
+    // both layers now have 8 copies → 16 instances total.
+    expect(instances()).toHaveLength(16);
   });
 
   it("the color swatch recolors the selected layer's fill", () => {
@@ -453,6 +551,7 @@ describe("App layer interactions", () => {
     const drawnG = canvas().querySelector(".layer[data-layer-id]:last-of-type")!;
     // a drawn shape starts as ONE piece, not a radial repeat.
     expect(drawnG.querySelectorAll("use.instance:not(.alt)")).toHaveLength(1);
+    expect(drawnG.querySelector(".instance-placement")?.getAttribute("transform")).toContain("translate(0,0)");
     expect(canvas().querySelector(".layer path[fill]")).not.toBeNull();
     drawStroke([400, 400], [460, 410], [500, 460], [410, 500]);
     expect(canvasLayerIds()).toHaveLength(3);
@@ -463,9 +562,25 @@ describe("App layer interactions", () => {
     click(titleBtn("Pencil"));
     drawStroke([200, 200], [260, 210], [300, 260], [210, 300]);
     click(button("Done"));
+    const drawnLayer = () => canvas().querySelector(".layer[data-layer-id]:last-of-type")!;
     expect(instancesIn(1)).toBe(1); // single piece
+    expect(placementTransforms(drawnLayer())[0]).toContain("translate(0,0)");
     click(button("Radialize"));
     expect(instancesIn(1)!).toBeGreaterThan(1);
+    expect(placementTransforms(drawnLayer()).some((t) => t.includes("translate(140,0)") && !t.includes("translate(0,0)"))).toBe(true);
+  });
+
+  it("raising Count on a drawn single piece seeds a real repeat radius", () => {
+    click(titleBtn("Pencil"));
+    drawStroke([200, 200], [260, 210], [300, 260], [210, 300]);
+    click(button("Done"));
+    setMode("arrange");
+    const drawnLayer = () => canvas().querySelector(".layer[data-layer-id]:last-of-type")!;
+    expect(placementTransforms(drawnLayer())[0]).toContain("translate(0,0)");
+    setRange(sliderByLabel("Count"), 6);
+    expect(drawnLayer().querySelectorAll("use.instance:not(.alt)")).toHaveLength(6);
+    expect(placementTransforms(drawnLayer()).some((t) => t.includes("translate(140,0)") && !t.includes("translate(0,0)"))).toBe(true);
+    expect(valByLabel("Radius offset")).toBe("140");
   });
 
   it("Pencil mode ignores touch input for drawing", () => {
