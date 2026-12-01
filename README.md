@@ -43,6 +43,6 @@ npm test         # unit tests
 npm run build    # production build into dist/
 ```
 
-Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`.
+Pushing to `main` deploys on Netlify (build `npm run build`, publish `dist`).
 
 Stack: React, TypeScript, Vite, zustand, paper.js (geometry only), perfect-freehand.
