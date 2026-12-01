@@ -1,0 +1,50 @@
+// Shape tool: drag out an ellipse, rectangle, star or polygon. Drag starts at
+// the shape's center, which suits radial work.
+import type { Pt, Subpath } from "../model/types";
+import { useDocStore } from "../store/docStore";
+import { useUiStore } from "../store/uiStore";
+import { defaultStyle, newPath } from "../model/defaults";
+import { ellipsePath, rectPath, starPath } from "../model/pathGeom";
+import { useOverlay, type Tool } from "./types";
+
+let start: Pt | null = null;
+
+export function shapeFor(a: Pt, b: Pt): Subpath {
+  const s = useUiStore.getState().settings;
+  const rx = Math.abs(b.x - a.x);
+  const ry = Math.abs(b.y - a.y);
+  switch (s.shapeKind) {
+    case "rect":
+      return rectPath(a.x - rx, a.y - ry, rx * 2, ry * 2);
+    case "star":
+      return starPath(a.x, a.y, Math.hypot(rx, ry), s.starPoints, Math.hypot(rx, ry) * 0.45);
+    case "polygon":
+      return starPath(a.x, a.y, Math.hypot(rx, ry), s.starPoints);
+    default:
+      return ellipsePath(a.x, a.y, rx, ry);
+  }
+}
+
+export const shapeTool: Tool = {
+  down(e) {
+    start = e.p;
+  },
+  move(e) {
+    if (!start) return;
+    useOverlay.getState().set({ shape: shapeFor(start, e.p) });
+  },
+  up(e) {
+    if (!start) return;
+    const a = start;
+    start = null;
+    useOverlay.getState().set({ shape: null });
+    if (Math.hypot(e.p.x - a.x, e.p.y - a.y) * e.k < 6) return;
+    const s = useUiStore.getState().settings;
+    const kind = s.shapeKind;
+    useDocStore.getState().addNodes([newPath([shapeFor(a, e.p)], defaultStyle(s.fill), kind[0].toUpperCase() + kind.slice(1))]);
+  },
+  cancel() {
+    start = null;
+    useOverlay.getState().set({ shape: null });
+  },
+};
