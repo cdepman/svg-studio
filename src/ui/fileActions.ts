@@ -4,6 +4,7 @@ import { useUiStore } from "../store/uiStore";
 import { importSvgText } from "../io/importSvg";
 import { exportPng, exportSvg, thumbnailSvg } from "../io/exportSvg";
 import { parseRrs, serializeDoc } from "../io/rrsFile";
+import { embedDoc, extractDoc } from "../io/studioSvg";
 import { pickFiles, safeName, saveFile } from "../io/files";
 import { saveDoc, rememberCurrent } from "../io/persist";
 import { newDoc, newGroup } from "../model/defaults";
@@ -32,7 +33,10 @@ export async function openDocumentFile() {
   try {
     const text = await readText(f);
     let doc: Doc;
-    if (/\.svg$/i.test(f.name) || text.trimStart().startsWith("<")) {
+    const saved = extractDoc(text);
+    if (saved) {
+      doc = saved.doc;
+    } else if (/\.svg$/i.test(f.name) || text.trimStart().startsWith("<")) {
       const r = importSvgText(text);
       doc = { ...newDoc(f.name.replace(/\.[^.]+$/, "")), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: r.nodes };
       toast(`Opened ${f.name}: ${r.stats.paths} shapes${r.stats.raw ? `, ${r.stats.raw} kept as-is (masks, images, text)` : ""}.`);
@@ -115,7 +119,9 @@ export async function monadsFromSvgFile() {
 
 export async function exportSvgFile(animated: boolean) {
   const doc = useDocStore.getState().doc;
-  const blob = new Blob([exportSvg(doc, { animated, background: true })], { type: "image/svg+xml" });
+  // Every SVG we write carries the editable document, so it reopens here as a design, not flat shapes.
+  const svg = embedDoc(exportSvg(doc, { animated, background: true }), doc);
+  const blob = new Blob([svg], { type: "image/svg+xml" });
   await saveFile(blob, `${safeName(doc.name)}${animated ? "-animated" : ""}.svg`);
 }
 

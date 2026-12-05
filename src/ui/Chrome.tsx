@@ -69,8 +69,8 @@ export function TopBar() {
         label="Export"
         icon={<Icon.export />}
         items={[
-          { label: "Animated SVG", hint: "Plays in any browser", run: () => exportSvgFile(true) },
-          { label: "Still SVG", hint: "For Illustrator, Inkscape, print", run: () => exportSvgFile(false) },
+          { label: "Animated SVG", hint: "Plays in any browser; reopens editable here", run: () => exportSvgFile(true) },
+          { label: "Still SVG", hint: "For Illustrator, Inkscape, print; reopens editable here", run: () => exportSvgFile(false) },
           { label: "PNG", hint: "High resolution still", run: exportPngFile },
           { label: "Project file (.rrs)", hint: "Back up or move this document", run: exportRrsFile },
         ]}

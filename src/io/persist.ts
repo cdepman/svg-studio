@@ -46,12 +46,13 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
-export async function saveDoc(id: string, doc: Doc, thumbnail: string, createdAt?: number): Promise<void> {
+export async function saveDoc(id: string, doc: Doc, thumbnail: string, createdAt?: number): Promise<DocMeta> {
   const now = Date.now();
   const prev = await tx<DocMeta | undefined>(META, "readonly", (s) => s.get(id));
   const meta: DocMeta = { id, name: doc.name, createdAt: prev?.createdAt ?? createdAt ?? now, updatedAt: now, thumbnail };
   await tx(DATA, "readwrite", (s) => s.put({ id, doc }));
   await tx(META, "readwrite", (s) => s.put(meta));
+  return meta;
 }
 
 export async function loadDoc(id: string): Promise<Doc | null> {

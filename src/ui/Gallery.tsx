@@ -9,12 +9,15 @@ import { newDoc } from "../model/defaults";
 import { uid } from "../model/ids";
 import { Icon } from "./icons";
 import { openDocumentFile } from "./fileActions";
+import { GithubSyncPanel } from "./GithubSyncPanel";
+import { loadConfig } from "../io/githubSync";
 
 export function Gallery() {
   const open = useUiStore((s) => s.galleryOpen);
   const currentId = useDocStore((s) => s.docId);
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [legacy, setLegacy] = useState(0);
+  const [syncOpen, setSyncOpen] = useState(false);
   const ui = useUiStore.getState();
 
   const refresh = () => {
@@ -69,6 +72,9 @@ export function Gallery() {
             Bring over {legacy} old document{legacy === 1 ? "" : "s"}
           </button>
         )}
+        <button className="text-btn" onClick={() => setSyncOpen((v) => !v)}>
+          {loadConfig() ? "Sync" : "Back up to GitHub"}
+        </button>
         <button className="text-btn" onClick={openDocumentFile}>
           Open file…
         </button>
@@ -81,6 +87,7 @@ export function Gallery() {
           </button>
         )}
       </header>
+      {syncOpen && <GithubSyncPanel onClose={() => setSyncOpen(false)} onSynced={refresh} />}
       <div className="gallery-grid">
         {docs.map((d) => (
           <div key={d.id} className={d.id === currentId ? "doc-card current" : "doc-card"}>

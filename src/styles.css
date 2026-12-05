@@ -508,6 +508,26 @@ input[type="color"]::-moz-color-swatch { border: 2px solid var(--bg-3); border-r
 .doc-meta b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .doc-meta span { color: var(--text-3); font-size: 12px; }
 
+.sync-panel {
+  margin: 16px 20px 0;
+  padding: 14px 16px;
+  max-width: 560px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sync-head { display: flex; align-items: center; }
+.sync-head h3 { flex: 1; margin: 0; font-size: 16px; }
+.sync-help, .sync-status { color: var(--text-2); font-size: 13px; line-height: 1.45; margin: 4px 0; }
+.sync-help a, .sync-status a { color: var(--accent); }
+.sync-panel .field { justify-content: space-between; }
+.sync-panel .field input { max-width: 380px; }
+.sync-panel input[type="password"] { flex: 1; min-width: 0; height: 34px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; }
+.sync-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;
