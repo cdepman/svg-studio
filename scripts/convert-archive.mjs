@@ -10,6 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { thinFile } from "./thin-svg.mjs";
 
 const [input, output = "converted-svg"] = process.argv.slice(2);
 if (!input) {
@@ -47,6 +48,7 @@ for (const f of files) {
   // First page only: that is the artboard in single-artboard .ai files.
   const r = spawnSync("pdftocairo", ["-svg", "-f", "1", "-l", "1", f, out], { encoding: "utf8" });
   if (r.status === 0 && existsSync(out)) {
+    thinFile(out); // pdftocairo's sampled gradients are most of the size
     ok++;
     console.log(`✓ ${rel}`);
   } else {
