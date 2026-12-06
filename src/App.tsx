@@ -8,7 +8,8 @@ import { useDocStore } from "./store/docStore";
 import { useUiStore } from "./store/uiStore";
 import { currentDocId, loadDoc, rememberCurrent, requestPersistence, saveDoc } from "./io/persist";
 import { thumbnailSvg } from "./io/exportSvg";
-import { finishPen, penInProgress } from "./tools/penTool";
+import { finishPen, penInProgress, penUndo } from "./tools/penTool";
+import { saveCurrent } from "./io/saveCurrent";
 import { deleteAnchor } from "./tools/directTool";
 import { scale, rotate, translate } from "./model/matrix";
 
@@ -25,7 +26,7 @@ function useBoot() {
       }
       useUiStore.getState().requestFit();
       requestPersistence();
-    })();
+    })().finally(() => useUiStore.getState().setBooted(true));
   }, []);
 }
 
@@ -33,13 +34,7 @@ function useBoot() {
 function useAutosave() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const save = () => {
-      const s = useDocStore.getState();
-      if (s.gestureBase) return; // mid-gesture: wait for the commit
-      saveDoc(s.docId, s.doc, thumbnailSvg(s.doc))
-        .then(() => rememberCurrent(s.docId))
-        .catch(() => useUiStore.getState().showToast("Couldn't save to this device's storage."));
-    };
+    const save = () => void saveCurrent();
     const unsub = useDocStore.subscribe((s, prev) => {
       if (s.revision !== prev.revision) {
         clearTimeout(timer);
@@ -67,7 +62,7 @@ function useShortcuts() {
       if (mod && k === "z") {
         e.preventDefault();
         if (e.shiftKey) ds.redo();
-        else ds.undo();
+        else if (!penUndo()) ds.undo();
       } else if (mod && k === "y") {
         e.preventDefault();
         ds.redo();

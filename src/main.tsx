@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
+import { initAppUpdates } from "./io/appUpdate";
 import "./styles.css";
 
-// Update the installed app quietly in the background.
-registerSW({ immediate: true });
+// New versions download in the background and apply when it's safe (see appUpdate).
+initAppUpdates();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

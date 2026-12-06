@@ -29,6 +29,18 @@ export function penInProgress(): boolean {
   return segs.length > 0;
 }
 
+/**
+ * Undo while a pen path is being built removes its last anchor. Without this,
+ * undo reached past the open path and removed the previous finished shape.
+ * Returns false when there's no pen path, so the caller undoes as usual.
+ */
+export function penUndo(): boolean {
+  if (!segs.length || dragging) return false;
+  segs.pop();
+  sync();
+  return true;
+}
+
 export const penTool: Tool = {
   down(e) {
     dragging = true;

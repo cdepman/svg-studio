@@ -18,7 +18,7 @@ import type { Pt } from "../model/types";
 import type { Target, Tool, ToolEvent } from "../tools/types";
 import { selectTool } from "../tools/selectTool";
 import { pencilTool } from "../tools/pencilTool";
-import { penTool } from "../tools/penTool";
+import { penTool, penUndo } from "../tools/penTool";
 import { shapeTool } from "../tools/shapeTool";
 import { directTool } from "../tools/directTool";
 import { Overlays } from "./Overlays";
@@ -112,6 +112,10 @@ export function Canvas() {
   const multiTap = useRef<{ count: number; t0: number; moved: boolean } | null>(null);
   const lastTap = useRef<{ t: number; p: Pt; n: number }>({ t: 0, p: { x: 0, y: 0 }, n: 0 });
   const downTarget = useRef<Target | null>(null);
+  /** Last time the Pencil was on the glass, to tell palms from two-finger taps. */
+  const lastPenAt = useRef(0);
+  /** Last event sent to the tool, replayed as "up" if iPadOS cancels the Pencil. */
+  const lastToolEv = useRef<ToolEvent | null>(null);
   const spaceDown = useRef(false);
 
   useEffect(() => {
@@ -163,7 +167,10 @@ export function Canvas() {
   };
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    // Anything drawn before the saved document loads would be replaced by it.
+    if (!useUiStore.getState().booted) return;
     const p = local(e);
+    if (e.pointerType === "pen") lastPenAt.current = performance.now();
     // Palm rejection: ignore touches while the Pencil is on the glass.
     if (e.pointerType === "touch" && penDown.current) return;
     try {
@@ -216,7 +223,9 @@ export function Canvas() {
     mode.current = "tool";
     toolPointer.current = e.pointerId;
     const target = readTarget(e.target as Element);
-    activeTool().down(toolEvent(e, target, taps));
+    const ev = toolEvent(e, target, taps);
+    lastToolEv.current = ev;
+    activeTool().down(ev);
   };
 
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -252,7 +261,12 @@ export function Canvas() {
       const native = e.nativeEvent as PointerEvent;
       const list = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
       const evs = list.length ? list : [native];
-      for (const ev of evs) activeTool().move(toolEvent(ev, { topId: null, leafId: null, copy: null, handle: null }));
+      if (e.pointerType === "pen") lastPenAt.current = performance.now();
+      for (const native of evs) {
+        const ev = toolEvent(native, { topId: null, leafId: null, copy: null, handle: null });
+        lastToolEv.current = ev;
+        activeTool().move(ev);
+      }
     }
   };
 
@@ -260,16 +274,25 @@ export function Canvas() {
     const rec = pointers.current.get(e.pointerId);
     if (!rec) return;
     pointers.current.delete(e.pointerId);
-    if (e.pointerType === "pen") penDown.current = false;
+    if (e.pointerType === "pen") {
+      penDown.current = false;
+      lastPenAt.current = performance.now();
+    }
     const remainingTouches = [...pointers.current.values()].filter((x) => x.type === "touch").length;
 
     if (e.pointerType === "touch" && remainingTouches === 0 && multiTap.current) {
       const mt = multiTap.current;
       multiTap.current = null;
-      const quick = performance.now() - mt.t0 < 350 && !mt.moved;
+      // A palm resting while the Pencil works also lands as two quick, still
+      // touches; that used to trigger undo and silently remove the last shape.
+      const nearPencil = penDown.current || lastPenAt.current > mt.t0 - 600;
+      const quick = performance.now() - mt.t0 < 350 && !mt.moved && !nearPencil;
       if (quick && mt.count === 2) {
-        useDocStore.getState().undo();
-        useUiStore.getState().showToast("Undo");
+        if (penUndo()) useUiStore.getState().showToast("Removed last pen point");
+        else if (useDocStore.getState().past.length) {
+          useDocStore.getState().undo();
+          useUiStore.getState().showToast("Undo");
+        }
         mode.current = "none";
         return;
       }
@@ -313,8 +336,18 @@ export function Canvas() {
 
   const onPointerCancel = (e: React.PointerEvent<SVGSVGElement>) => {
     pointers.current.delete(e.pointerId);
-    if (e.pointerType === "pen") penDown.current = false;
-    if (mode.current === "tool" && toolPointer.current === e.pointerId) activeTool().cancel?.();
+    if (e.pointerType === "pen") {
+      penDown.current = false;
+      lastPenAt.current = performance.now();
+    }
+    if (mode.current === "tool" && toolPointer.current === e.pointerId) {
+      // iPadOS can cancel a Pencil stroke mid-way (system gestures, Scribble).
+      // Keep what was drawn instead of throwing the whole stroke away.
+      if (e.pointerType === "pen" && lastToolEv.current) activeTool().up(lastToolEv.current);
+      else activeTool().cancel?.();
+      toolPointer.current = null;
+      mode.current = "none";
+    }
     if (pointers.current.size === 0) mode.current = "none";
   };
 

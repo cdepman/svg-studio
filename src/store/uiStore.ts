@@ -72,6 +72,10 @@ export interface UiStore {
   toast: string | null;
   /** Bumped to ask the canvas to fit content in view. */
   fitRequest: number;
+  /** The saved document has loaded; drawing before this would be overwritten. */
+  booted: boolean;
+  /** A new version of the app is downloaded and waiting to be applied. */
+  updateReady: boolean;
 
   setTool(t: Tool): void;
   setViewport(v: Viewport): void;
@@ -82,6 +86,8 @@ export interface UiStore {
   setAnchor(a: AnchorRef | null): void;
   showToast(msg: string): void;
   requestFit(): void;
+  setBooted(v: boolean): void;
+  setUpdateReady(v: boolean): void;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +104,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   anchor: null,
   toast: null,
   fitRequest: 0,
+  booted: false,
+  updateReady: false,
 
   setTool(tool) {
     set({ tool, anchor: null });
@@ -133,5 +141,11 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   requestFit() {
     set({ fitRequest: get().fitRequest + 1 });
+  },
+  setBooted(booted) {
+    set({ booted });
+  },
+  setUpdateReady(updateReady) {
+    set({ updateReady });
   },
 }));

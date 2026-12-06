@@ -6,7 +6,9 @@ import { Icon } from "./icons";
 import { IconButton, Segmented, Slider, Toggle } from "./controls";
 import { useLibraryStore } from "../store/libraryStore";
 import { exportPngFile, exportRrsFile, exportSvgFile, monadsFromSvgFile, openDocumentFile, placeSvgFile } from "./fileActions";
-import { finishPen } from "../tools/penTool";
+import { finishPen, penUndo } from "../tools/penTool";
+import { applyUpdate } from "../io/appUpdate";
+import { useOverlay } from "../tools/types";
 import { deleteAnchor, toggleSmooth } from "../tools/directTool";
 import { findNode, scopeChildren } from "../model/tree";
 
@@ -43,6 +45,8 @@ export function TopBar() {
   const canUndo = useDocStore((s) => s.past.length > 0);
   const canRedo = useDocStore((s) => s.future.length > 0);
   const playing = useUiStore((s) => s.playing);
+  const updateReady = useUiStore((s) => s.updateReady);
+  const penActive = useOverlay((s) => !!s.pen);
   const layersOpen = useUiStore((s) => s.layersOpen);
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const ds = useDocStore.getState();
@@ -53,7 +57,12 @@ export function TopBar() {
       <IconButton icon={<Icon.layers />} title="Layers" active={layersOpen} onClick={() => ui.togglePanel("layersOpen")} />
       <input className="doc-name" value={name} onChange={(e) => ds.commit((d) => ({ ...d, name: e.target.value }))} aria-label="Document name" />
       <div className="spacer" />
-      <IconButton icon={<Icon.undo />} title="Undo (two-finger tap)" disabled={!canUndo} onClick={() => ds.undo()} />
+      {updateReady && (
+        <button className="text-btn" title="A new version is ready. Your work is saved first." onClick={() => void applyUpdate()}>
+          Update
+        </button>
+      )}
+      <IconButton icon={<Icon.undo />} title="Undo (two-finger tap)" disabled={!canUndo && !penActive} onClick={() => penUndo() || ds.undo()} />
       <IconButton icon={<Icon.redo />} title="Redo (three-finger tap)" disabled={!canRedo} onClick={() => ds.redo()} />
       <IconButton icon={playing ? <Icon.pause /> : <Icon.play />} title={playing ? "Pause motion" : "Play motion"} onClick={() => ui.setPlaying(!playing)} />
       <IconButton icon={<Icon.fit />} title="Fit to screen" onClick={() => ui.requestFit()} />

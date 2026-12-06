@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { lastSyncTime, loadConfig, saveConfig, sync, testConnection, type GithubConfig } from "../io/githubSync";
 import { loadDoc } from "../io/persist";
+import { useUiStore } from "../store/uiStore";
 import { useDocStore } from "../store/docStore";
 import { Icon } from "./icons";
 
@@ -37,10 +38,14 @@ export function GithubSyncPanel({ onClose, onSynced }: { onClose: () => void; on
       const info = await testConnection(c);
       saveConfig(c);
       if (!info.private) setStatus("Heads up: this repo is public. Syncing anyway…");
+      const rev0 = useDocStore.getState().revision;
       const r = await sync(c, setStatus);
-      // If the open document changed on GitHub, show the new version.
+      // If the open document changed on GitHub, show the new version, unless
+      // you drew in it while the sync ran: never swap work out from under you.
       const ds = useDocStore.getState();
-      if (r.updatedIds.includes(ds.docId)) {
+      if (r.updatedIds.includes(ds.docId) && ds.revision !== rev0) {
+        useUiStore.getState().showToast("Kept your latest edits. Sync again to reconcile them.");
+      } else if (r.updatedIds.includes(ds.docId)) {
         const doc = await loadDoc(ds.docId);
         if (doc) ds.load(ds.docId, doc);
       }
