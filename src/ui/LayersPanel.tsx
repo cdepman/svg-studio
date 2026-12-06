@@ -9,6 +9,7 @@ import { Icon } from "./icons";
 import { paintSwatch } from "../render/paint";
 import { countCopies } from "../model/modifiers";
 import { addStarterMonad, starterNames } from "./fileActions";
+import { hasMotion } from "../model/defaults";
 import { useLibraryStore } from "../store/libraryStore";
 import { itemThumbnail, type LibraryItem } from "../io/library";
 
@@ -70,7 +71,7 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
           <span className="layer-name">{node.name}</span>
         )}
         {copies > 1 && <span className="badge">×{copies}</span>}
-        {node.motion && (node.motion.spin || node.motion.copySpin || node.motion.radiate.amount || node.motion.pulse.amount) ? <span className="badge motion">↻</span> : null}
+        {hasMotion(node.motion) ? <span className="badge motion">↻</span> : null}
         <button
           className="mini"
           onClick={(e) => {

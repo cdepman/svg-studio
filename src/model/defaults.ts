@@ -2,6 +2,7 @@
 import type {
   Doc,
   EchoModifier,
+  EchoMotion,
   GroupNode,
   InstanceNode,
   Mat,
@@ -135,7 +136,16 @@ export function defaultMotion(): Motion {
 }
 
 export function hasMotion(m: Motion | undefined): boolean {
-  return !!m && (m.spin !== 0 || m.copySpin !== 0 || m.radiate.amount !== 0 || m.pulse.amount !== 0);
+  return !!m && (m.spin !== 0 || m.copySpin !== 0 || m.radiate.amount !== 0 || m.pulse.amount !== 0 || hasEchoMotion(m));
+}
+
+export function hasEchoMotion(m: Motion | undefined): boolean {
+  const e = m?.echo;
+  return !!e && e.period > 0 && (e.orbit !== "off" || e.scaleTo !== null || e.rotateTo !== null || e.spacingTo !== null);
+}
+
+export function defaultEchoMotion(): EchoMotion {
+  return { period: 4, orbit: "off", arc: 90, scaleTo: null, rotateTo: null, spacingTo: null };
 }
 
 export function newDoc(name = "Untitled"): Doc {

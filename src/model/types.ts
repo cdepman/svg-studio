@@ -184,6 +184,23 @@ export interface Motion {
   pulse: { amount: number; period: number };
   /** Spread the copy-level effects around the ring as a travelling wave. */
   stagger: boolean;
+  /** Animates the node's Echo stacks. Missing in older docs. */
+  echo?: EchoMotion;
+}
+
+/** Echo settings that change over one loop. Everything returns to rest at the
+ *  end of the loop, so playback (and exported SVGs) loop seamlessly. */
+export interface EchoMotion {
+  /** Loop length, seconds. */
+  period: number;
+  /** How the trail's direction (Offset X/Y) moves: swing back and forth across
+   *  `arc` degrees, or turn a full circle each loop. */
+  orbit: "off" | "swing" | "cw" | "ccw";
+  arc: number;
+  /** Each value glides from the echo's own setting to this one and back. null = still. */
+  scaleTo: number | null;
+  rotateTo: number | null;
+  spacingTo: number | null;
 }
 
 // ---------------------------------------------------------------------------

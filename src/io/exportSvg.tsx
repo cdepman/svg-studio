@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Doc } from "../model/types";
 import { MonadDefs, SceneNodes, type RenderCtx } from "../render/Scene";
-import { motionCss } from "../render/motionCss";
+import { echoMotionCss, motionCss } from "../render/motionCss";
 
 export interface ExportOptions {
   /** Include motion as CSS keyframes (plays in browsers). */
@@ -14,14 +14,14 @@ export interface ExportOptions {
 }
 
 export function exportSvg(doc: Doc, opts: ExportOptions = { animated: true, background: true }): string {
-  const ctx: RenderCtx = { idp: "", tint: null, monads: doc.monads, interactive: false };
-  const css = opts.animated ? motionCss(doc).replace(/\.rrs-paused[^\n]*\n?/, "") : "";
+  const ctx: RenderCtx = { idp: "", tint: null, monads: doc.monads, interactive: false, bakeEcho: opts.animated };
+  const css = opts.animated ? [motionCss(doc).replace(/\.rrs-paused[^\n]*\n?/, ""), echoMotionCss(doc)].filter(Boolean).join("\n") : "";
   const w = opts.width ?? doc.width;
   const h = (w / doc.width) * doc.height;
   const body = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${doc.width} ${doc.height}`} width={w} height={h}>
       {css && <style>{css}</style>}
-      <MonadDefs monads={doc.monads} interactive={false} />
+      <MonadDefs monads={doc.monads} interactive={false} echo={opts.animated ? "bake" : undefined} />
       {opts.background && doc.background && <rect width={doc.width} height={doc.height} fill={doc.background} />}
       <SceneNodes nodes={doc.children} ctx={ctx} />
     </svg>

@@ -1,12 +1,12 @@
 // Right-hand inspector: appearance, repeat modifiers and motion for the
 // selection, or document settings when nothing is selected.
 import { useDocStore } from "../store/docStore";
-import type { Doc, EchoModifier, GradientStop, MirrorModifier, Modifier, ModifierKind, Motion, Paint, PathNode, RadialModifier, ScatterModifier, SceneNode } from "../model/types";
+import type { Doc, EchoModifier, EchoMotion, GradientStop, MirrorModifier, Modifier, ModifierKind, Motion, Paint, PathNode, RadialModifier, ScatterModifier, SceneNode } from "../model/types";
 import { findNode, scopeChildren, walk } from "../model/tree";
 import { updateInScope } from "../store/sceneOps";
 import { DocColor, DocSlider, Section, Segmented, Toggle, IconButton } from "./controls";
 import { Icon } from "./icons";
-import { defaultMotion } from "../model/defaults";
+import { defaultEchoMotion, defaultMotion } from "../model/defaults";
 import { countCopies } from "../model/modifiers";
 import { paintSwatch } from "../render/paint";
 
@@ -283,6 +283,49 @@ function ModifierStack({ node }: { node: SceneNode }) {
   );
 }
 
+function EchoMotionControls({ node }: { node: SceneNode }) {
+  const id = node.id;
+  const echo = node.modifiers.find((x): x is EchoModifier => x.kind === "echo")!;
+  const em = node.motion?.echo ?? defaultEchoMotion();
+  const ed = (patch: (e: EchoMotion) => Partial<EchoMotion>) => (d: Doc) => editMotion(d, id, (c) => {
+    const cur = c.echo ?? defaultEchoMotion();
+    return { echo: { ...cur, ...patch(cur) } };
+  });
+  const commit = (patch: (e: EchoMotion) => Partial<EchoMotion>) => useDocStore.getState().commit(ed(patch));
+  return (
+    <div className="sub-block">
+      <div className="row-label">Echo motion</div>
+      <Segmented
+        value={em.orbit}
+        options={[
+          { value: "off", label: "Still" },
+          { value: "swing", label: "Swing", title: "Trail sways back and forth" },
+          { value: "cw", label: "Circle ↻", title: "Trail turns a full circle each loop" },
+          { value: "ccw", label: "Circle ↺", title: "Trail turns a full circle the other way" },
+        ]}
+        onChange={(v) => commit(() => ({ orbit: v }))}
+      />
+      {em.orbit === "swing" && (
+        <DocSlider label="Swing arc" value={em.arc} min={5} max={360} apply={(d, v) => ed(() => ({ arc: v }))(d)} format={(v) => `${Math.round(v)}°`} />
+      )}
+      <Toggle label="Glide scale step" value={em.scaleTo !== null} onChange={(v) => commit(() => ({ scaleTo: v ? Math.min(1.1, echo.scale + 0.04) : null }))} />
+      {em.scaleTo !== null && (
+        <DocSlider label="Scale step to" value={em.scaleTo * 100} min={80} max={110} step={0.1} apply={(d, v) => ed(() => ({ scaleTo: v / 100 }))(d)} format={(v) => `${v.toFixed(1)}%`} />
+      )}
+      <Toggle label="Glide turn step" value={em.rotateTo !== null} onChange={(v) => commit(() => ({ rotateTo: v ? echo.rotate + 3 : null }))} />
+      {em.rotateTo !== null && (
+        <DocSlider label="Turn step to" value={em.rotateTo} min={-20} max={20} step={0.1} apply={(d, v) => ed(() => ({ rotateTo: v }))(d)} format={(v) => `${v.toFixed(1)}°`} />
+      )}
+      <Toggle label="Glide spacing" value={em.spacingTo !== null} onChange={(v) => commit(() => ({ spacingTo: v ? (echo.spacing ?? 1) * 0.3 : null }))} />
+      {em.spacingTo !== null && (
+        <DocSlider label="Spacing to" value={em.spacingTo * 100} min={1} max={300} step={0.5} apply={(d, v) => ed(() => ({ spacingTo: v / 100 }))(d)} format={(v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}%`} />
+      )}
+      <DocSlider label="Loop time" value={em.period} min={0.5} max={30} step={0.1} apply={(d, v) => ed(() => ({ period: v }))(d)} format={(v) => `${v.toFixed(1)}s`} />
+      <p className="hint">Each glide moves from the Echo setting to this value and back once per loop.</p>
+    </div>
+  );
+}
+
 function MotionSection({ node }: { node: SceneNode }) {
   const m = node.motion ?? defaultMotion();
   const id = node.id;
@@ -299,6 +342,7 @@ function MotionSection({ node }: { node: SceneNode }) {
         <DocSlider label="Pulse time" value={m.pulse.period} min={0.5} max={20} step={0.1} apply={(d, v) => editMotion(d, id, (c) => ({ pulse: { ...c.pulse, period: v } }))} format={(v) => `${v.toFixed(1)}s`} />
       )}
       <Toggle label="Ripple around the ring" value={m.stagger} onChange={(v) => useDocStore.getState().commit((d) => editMotion(d, id, () => ({ stagger: v })))} />
+      {node.modifiers.some((x) => x.kind === "echo") && <EchoMotionControls node={node} />}
     </Section>
   );
 }

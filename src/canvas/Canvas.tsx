@@ -13,6 +13,7 @@ import { scopeChildren, findNode } from "../model/tree";
 import { listBounds } from "../model/bounds";
 import { MonadDefs, SceneNodes, type RenderCtx } from "../render/Scene";
 import { motionCss } from "../render/motionCss";
+import { useEchoMotion } from "./useEchoMotion";
 import type { Pt } from "../model/types";
 import type { Target, Tool, ToolEvent } from "../tools/types";
 import { selectTool } from "../tools/selectTool";
@@ -71,8 +72,9 @@ export function Canvas() {
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
 
-  const ctx: RenderCtx = useMemo(() => ({ idp: "", tint: null, monads: doc.monads, interactive: true }), [doc.monads]);
+  const ctx: RenderCtx = useMemo(() => ({ idp: "", tint: null, monads: doc.monads, interactive: true, liveEcho: true }), [doc.monads]);
   const css = useMemo(() => motionCss(doc), [doc]);
+  useEchoMotion(svgRef, doc, playing);
 
   // Track the element size.
   useLayoutEffect(() => {
@@ -362,7 +364,7 @@ export function Canvas() {
         onContextMenu={(e) => e.preventDefault()}
       >
         {css && <style>{css}</style>}
-        <MonadDefs monads={doc.monads} interactive />
+        <MonadDefs monads={doc.monads} interactive echo="live" />
         <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.k})`}>
           {scope.kind === "doc" ? (
             <rect x={0} y={0} width={doc.width} height={doc.height} fill={doc.background ?? "#ffffff"} className="artboard" />

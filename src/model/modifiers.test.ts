@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "./matrix";
 import { countCopies, expandCopies, ripplePhase, transformModifiers } from "./modifiers";
-import { newModifier } from "./defaults";
+import { defaultEchoMotion, defaultMotion, newModifier } from "./defaults";
+import { echoPose, nodeHasEchoMotion } from "./echoMotion";
 import { translate, scale } from "./matrix";
-import type { EchoModifier, Modifier, RadialModifier, ScatterModifier } from "./types";
+import type { EchoModifier, EchoMotion, Modifier, Motion, RadialModifier, ScatterModifier } from "./types";
 
 const base = { x: -10, y: -110, w: 20, h: 20 }; // center (0,-100)
 const near = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
@@ -115,5 +116,29 @@ describe("ripplePhase", () => {
   });
   it("alternates copies on an even ring", () => {
     expect(Array.from({ length: 8 }, (_, j) => ripplePhase(j, 8))).toEqual([0, 0.5, 0, 0.5, 0, 0.5, 0, 0.5]);
+  });
+});
+
+describe("echo motion", () => {
+  const mk = () => ({ ...(newModifier("echo", { center: { x: 0, y: -100 }, w: 20, h: 20 }) as EchoModifier), originalOnTop: false, scale: 1, dx: 10, dy: 0, count: 3, spacing: 1 });
+  const em = (over: Partial<EchoMotion>): Motion => ({ ...defaultMotion(), echo: { ...defaultEchoMotion(), ...over } });
+  const tip = (mods: Modifier[], motion: Motion, phase: number) => apply(echoPose(mods, motion, base, phase)[2], { x: 0, y: -100 });
+
+  it("circle orbit turns the trail around the source", () => {
+    const motion = em({ orbit: "cw" });
+    near(tip([mk()], motion, 0).x, 20);
+    near(tip([mk()], motion, 0.25).y, -80); // pointing down after a quarter turn
+    near(tip([mk()], motion, 0.5).x, -20);
+  });
+
+  it("glides return to rest at the end of the loop", () => {
+    const motion = em({ spacingTo: 0.5 });
+    near(tip([mk()], motion, 0.5).x, 10);
+    near(tip([mk()], motion, 0.999999).x, 20);
+  });
+
+  it("is off without an echo motion", () => {
+    expect(nodeHasEchoMotion([mk()], defaultMotion())).toBe(false);
+    expect(nodeHasEchoMotion([mk()], em({ orbit: "swing" }))).toBe(true);
   });
 });

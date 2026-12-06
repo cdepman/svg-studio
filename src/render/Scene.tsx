@@ -15,6 +15,7 @@ import { hasMotion } from "../model/defaults";
 import { boxCenter } from "../model/pathGeom";
 import { paintAttr, type Tint } from "./paint";
 import { motionClass } from "./motionCss";
+import { nodeHasEchoMotion } from "../model/echoMotion";
 
 export interface RenderCtx {
   /** Prefix for generated ids so inline (tinted) re-renders stay unique. */
@@ -23,6 +24,10 @@ export interface RenderCtx {
   monads: Monad[];
   /** Live canvas adds hit-test attributes; export omits them. */
   interactive: boolean;
+  /** Export: tag echo-animated copies with classes for baked keyframes. */
+  bakeEcho?: boolean;
+  /** Live canvas: mark echo-animated copies so the animator can find them. */
+  liveEcho?: boolean;
 }
 
 /** bounds.ts only needs `monads` from the doc. */
@@ -140,6 +145,10 @@ function copyMotion(node: SceneNode, motion: Motion | undefined, c: Copy, c0: { 
   return out;
 }
 
+export function echoClass(nodeId: string, i: number): string {
+  return `ea-${nodeId}-${i}`;
+}
+
 function NodeViewImpl({ node, ctx }: { node: SceneNode; ctx: RenderCtx }) {
   if (!node.visible) return null;
   const mods = node.modifiers.filter((m) => m.enabled);
@@ -161,6 +170,9 @@ function NodeViewImpl({ node, ctx }: { node: SceneNode; ctx: RenderCtx }) {
   const copies = mods.length ? expandCopies(mods, base) : [{ m: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number], tint: null, opacity: 1, phase: 0, out: { x: 0, y: -1 } }];
   const defId = `${ctx.idp}b${node.id}`;
   const needsDef = copies.some((c) => !c.tint && !ctx.tint);
+  // Echo motion: the live canvas re-poses these copies each frame (useEchoMotion),
+  // export animates them with baked keyframes (echoMotionCss).
+  const ea = nodeHasEchoMotion(mods, node.motion);
 
   const rendered = copies.map((c, i) => {
     let body: JSX.Element;
@@ -170,7 +182,15 @@ function NodeViewImpl({ node, ctx }: { node: SceneNode; ctx: RenderCtx }) {
       body = <Placed node={node} ctx={inner} />;
     } else body = <use href={`#${defId}`} />;
     return (
-      <g key={i} transform={toSvg(c.m)} opacity={c.opacity === 1 ? undefined : c.opacity} data-copy={ctx.interactive ? i : undefined}>
+      <g
+        key={ea ? `a${i}` : i}
+        transform={toSvg(c.m)}
+        opacity={c.opacity === 1 ? undefined : c.opacity}
+        data-copy={ctx.interactive ? i : undefined}
+        data-ea={ea && ctx.liveEcho ? node.id : undefined}
+        data-ei={ea && ctx.liveEcho ? i : undefined}
+        className={ea && ctx.bakeEcho ? echoClass(node.id, i) : undefined}
+      >
         {copyMotion(node, motion, c, c0, body)}
       </g>
     );
@@ -192,14 +212,14 @@ function NodeViewImpl({ node, ctx }: { node: SceneNode; ctx: RenderCtx }) {
   );
 }
 
-export const NodeView = memo(NodeViewImpl, (a, b) => a.node === b.node && a.ctx.monads === b.ctx.monads && a.ctx.tint === b.ctx.tint && a.ctx.idp === b.ctx.idp && a.ctx.interactive === b.ctx.interactive);
+export const NodeView = memo(NodeViewImpl, (a, b) => a.node === b.node && a.ctx.monads === b.ctx.monads && a.ctx.tint === b.ctx.tint && a.ctx.idp === b.ctx.idp && a.ctx.interactive === b.ctx.interactive && a.ctx.bakeEcho === b.ctx.bakeEcho && a.ctx.liveEcho === b.ctx.liveEcho);
 
 /** Monad definitions, shared by every instance via <use href="#mo-…">. */
-export const MonadDefs = memo(function MonadDefs({ monads, interactive }: { monads: Monad[]; interactive: boolean }) {
+export const MonadDefs = memo(function MonadDefs({ monads, interactive, echo }: { monads: Monad[]; interactive: boolean; echo?: "live" | "bake" }) {
   return (
     <defs>
       {monads.map((m) => {
-        const ctx: RenderCtx = { idp: `M${m.id}_`, tint: null, monads, interactive: false };
+        const ctx: RenderCtx = { idp: `M${m.id}_`, tint: null, monads, interactive: false, liveEcho: echo === "live", bakeEcho: echo === "bake" };
         void interactive;
         return (
           <g id={`mo-${m.id}`} key={m.id}>

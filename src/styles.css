@@ -463,6 +463,8 @@ input[type="color"]::-moz-color-swatch { border: 2px solid var(--bg-3); border-r
 .section-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 4px; }
 .row { display: flex; align-items: center; gap: 8px; min-height: 40px; flex-wrap: wrap; }
 .row-label { width: 92px; color: var(--text-2); font-size: 12.5px; flex: none; }
+.sub-block { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); }
+.sub-block > .row-label { width: auto; }
 .field { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--text-2); font-size: 12.5px; }
 .field input:not([type]), .field input[type="text"], .field input[type="number"] {
   flex: 1;
