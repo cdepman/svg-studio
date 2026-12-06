@@ -9,7 +9,7 @@ import { exportPngFile, exportRrsFile, exportSvgFile, monadsFromSvgFile, openDoc
 import { finishPen, penUndo } from "../tools/penTool";
 import { applyUpdate } from "../io/appUpdate";
 import { useOverlay } from "../tools/types";
-import { deleteAnchor, toggleSmooth } from "../tools/directTool";
+import { deleteAnchor, toggleSmoothSelected } from "../tools/directTool";
 import { findNode, scopeChildren } from "../model/tree";
 
 function Menu({ label, icon, items }: { label: string; icon: JSX.Element; items: { label: string; hint?: string; run: () => void }[] }) {
@@ -112,7 +112,7 @@ export function ToolRail() {
         </button>
       ))}
       <div className="rail-sep" />
-      <button className={multi ? "tool on" : "tool"} onClick={() => ui.setMulti(!multi)} title="Multi-select: taps add to the selection">
+      <button className={multi ? "tool on" : "tool"} onClick={() => ui.setMulti(!multi)} title="Multi-select stays on: taps add to the selection. Or hold the ⇧ puck on the canvas.">
         <Icon.multi />
         <span>Multi</span>
       </button>
@@ -136,7 +136,7 @@ function SelectionActions() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const ds = useDocStore.getState();
-  if (!sel.length) return <span className="ctx-hint">Tap a shape to select it. Drag on empty canvas to select several.</span>;
+  if (!sel.length) return <span className="ctx-hint">Tap a shape to select it. Hold the ⇧ puck and tap to select several, or drag on empty canvas.</span>;
   const nodes = scopeChildren(doc, scope);
   const items = sel.map((id) => findNode(nodes, id)).filter(Boolean);
   const one = items.length === 1 ? items[0]! : null;
@@ -193,7 +193,7 @@ function SelectionActions() {
 export function ContextBar() {
   const tool = useUiStore((s) => s.tool);
   const s = useUiStore((st) => st.settings);
-  const anchor = useUiStore((st) => st.anchor);
+  const anchors = useUiStore((st) => st.anchors);
   const ui = useUiStore.getState();
   return (
     <div className="contextbar">
@@ -241,11 +241,15 @@ export function ContextBar() {
       )}
       {tool === "direct" && (
         <>
-          <span className="ctx-hint">Drag points and handles. Tap the outline to add a point. Double-tap a point to switch smooth and corner.</span>
-          {anchor && (
+          <span className="ctx-hint">
+            {anchors.length > 1
+              ? `${anchors.length} points selected. Drag any of them to move them together.`
+              : "Drag points and handles. Tap the outline to add a point. Hold the ⇧ puck and tap, or drag a box, to select several points."}
+          </span>
+          {anchors.length > 0 && (
             <>
-              <IconButton icon={<Icon.smooth />} label="Smooth / corner" onClick={() => toggleSmooth(anchor.nodeId, anchor.sub, anchor.index)} />
-              <IconButton icon={<Icon.trash />} label="Delete point" onClick={() => deleteAnchor()} />
+              <IconButton icon={<Icon.smooth />} label="Smooth / corner" onClick={() => toggleSmoothSelected()} />
+              <IconButton icon={<Icon.trash />} label={anchors.length > 1 ? "Delete points" : "Delete point"} onClick={() => deleteAnchor()} />
             </>
           )}
         </>

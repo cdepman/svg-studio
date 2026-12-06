@@ -22,6 +22,10 @@ import { penTool, penUndo } from "../tools/penTool";
 import { shapeTool } from "../tools/shapeTool";
 import { directTool } from "../tools/directTool";
 import { Overlays } from "./Overlays";
+import { ModifierPuck } from "./ModifierPuck";
+
+// Touch screens get the on-screen Shift puck; keyboards already have Shift.
+const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 
 const TOOLS: Record<string, Tool> = { select: selectTool, pencil: pencilTool, pen: penTool, shape: shapeTool, direct: directTool };
 
@@ -152,7 +156,8 @@ export function Canvas() {
       target,
       taps,
       alt: e.altKey,
-      shift: e.shiftKey,
+      // Holding the on-screen puck counts as Shift.
+      shift: e.shiftKey || useUiStore.getState().modHeld,
       k: useUiStore.getState().viewport.k,
     };
   };
@@ -413,6 +418,7 @@ export function Canvas() {
         </g>
         <Overlays size={size} />
       </svg>
+      {hasTouch && <ModifierPuck />}
       {monadName && (
         <div className="scope-banner">
           Editing monad <b>{monadName}</b>

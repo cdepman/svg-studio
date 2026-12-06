@@ -1,7 +1,7 @@
 // Left panel: the layer tree (front on top) and the monad library.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
-import { useUiStore } from "../store/uiStore";
+import { isAdding, useUiStore } from "../store/uiStore";
 import type { Monad, SceneNode } from "../model/types";
 import { findNode, scopeChildren } from "../model/tree";
 import { listBounds } from "../model/bounds";
@@ -32,7 +32,7 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
         data-row-group={node.type === "group" ? "1" : undefined}
         style={{ paddingLeft: 6 + depth * 14 }}
         onClick={(e) => {
-          if (useUiStore.getState().multi || e.shiftKey || e.metaKey) ds.toggleSelect(node.id);
+          if (isAdding(e.shiftKey) || e.metaKey) ds.toggleSelect(node.id);
           else ds.select([node.id]);
         }}
         onDoubleClick={() => setEditing(true)}

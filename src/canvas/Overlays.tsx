@@ -21,6 +21,7 @@ export function Overlays({ size }: { size: { w: number; h: number } }) {
   const vp = useUiStore((s) => s.viewport);
   const tool = useUiStore((s) => s.tool);
   const anchor = useUiStore((s) => s.anchor);
+  const anchors = useUiStore((s) => s.anchors);
   const ov = useOverlay();
   const nodes = scopeChildren(doc, scope);
   const view: Mat = chain(mScale(vp.k), mTranslate(vp.x, vp.y));
@@ -95,7 +96,7 @@ export function Overlays({ size }: { size: { w: number; h: number } }) {
       n.paths.forEach((subp, si) => {
         subp.segs.forEach((s, i) => {
           const p = apply(m, s);
-          const active = anchor && anchor.nodeId === id && anchor.sub === si && anchor.index === i;
+          const active = anchors.some((a) => a.nodeId === id && a.sub === si && a.index === i);
           const near = anchor && anchor.nodeId === id && anchor.sub === si && Math.abs(anchor.index - i) <= 1;
           if (active || near) {
             for (const [kind, hx, hy] of [

@@ -31,6 +31,9 @@ interface Settings {
   stroke: string;
   /** One finger draws (true) or pans (false). Pencil always draws. */
   fingerDraws: boolean;
+  /** Modifier puck position as fractions of the canvas (0..1). */
+  puckX: number;
+  puckY: number;
 }
 
 const DEFAULTS: Settings = {
@@ -44,6 +47,8 @@ const DEFAULTS: Settings = {
   fill: "#e0607e",
   stroke: "#1d1f2b",
   fingerDraws: false,
+  puckX: 0.05,
+  puckY: 0.8,
 };
 
 const KEY = "rrs2.settings";
@@ -62,13 +67,18 @@ export interface UiStore {
   tool: Tool;
   viewport: Viewport;
   settings: Settings;
-  /** Multi-select: taps add to the selection (iPad has no shift key). */
+  /** Multi-select latched on (rail button or a quick tap on the puck). */
   multi: boolean;
+  /** A finger is holding the modifier puck: acts like Shift while held. */
+  modHeld: boolean;
   playing: boolean;
   layersOpen: boolean;
   inspectorOpen: boolean;
   galleryOpen: boolean;
+  /** The primary selected point (its handles show); last one tapped. */
   anchor: AnchorRef | null;
+  /** Every selected point, including the primary. */
+  anchors: AnchorRef[];
   toast: string | null;
   /** Bumped to ask the canvas to fit content in view. */
   fitRequest: number;
@@ -81,9 +91,11 @@ export interface UiStore {
   setViewport(v: Viewport): void;
   setSettings(p: Partial<Settings>): void;
   setMulti(v: boolean): void;
+  setModHeld(v: boolean): void;
   setPlaying(v: boolean): void;
   togglePanel(p: "layersOpen" | "inspectorOpen" | "galleryOpen", v?: boolean): void;
   setAnchor(a: AnchorRef | null): void;
+  setAnchors(list: AnchorRef[], primary?: AnchorRef | null): void;
   showToast(msg: string): void;
   requestFit(): void;
   setBooted(v: boolean): void;
@@ -97,18 +109,20 @@ export const useUiStore = create<UiStore>((set, get) => ({
   viewport: { x: 0, y: 0, k: 0.4 },
   settings: loadSettings(),
   multi: false,
+  modHeld: false,
   playing: true,
   layersOpen: typeof window !== "undefined" ? window.innerWidth > 1300 : true,
   inspectorOpen: true,
   galleryOpen: false,
   anchor: null,
+  anchors: [],
   toast: null,
   fitRequest: 0,
   booted: false,
   updateReady: false,
 
   setTool(tool) {
-    set({ tool, anchor: null });
+    set({ tool, anchor: null, anchors: [] });
   },
   setViewport(viewport) {
     set({ viewport });
@@ -125,6 +139,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setMulti(multi) {
     set({ multi });
   },
+  setModHeld(modHeld) {
+    set({ modHeld });
+  },
   setPlaying(playing) {
     set({ playing });
   },
@@ -132,7 +149,10 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ [p]: v ?? !get()[p] } as Partial<UiStore>);
   },
   setAnchor(anchor) {
-    set({ anchor });
+    set({ anchor, anchors: anchor ? [anchor] : [] });
+  },
+  setAnchors(anchors, primary) {
+    set({ anchors, anchor: primary !== undefined ? primary : anchors[anchors.length - 1] ?? null });
   },
   showToast(msg) {
     set({ toast: msg });
@@ -149,3 +169,13 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ updateReady });
   },
 }));
+
+/** True while multi-select is on: puck held, puck/rail latched, or Shift. */
+export function isAdding(shift = false): boolean {
+  const s = useUiStore.getState();
+  return shift || s.multi || s.modHeld;
+}
+
+export function sameAnchor(a: AnchorRef, b: AnchorRef): boolean {
+  return a.nodeId === b.nodeId && a.sub === b.sub && a.index === b.index;
+}

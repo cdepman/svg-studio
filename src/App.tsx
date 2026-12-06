@@ -10,7 +10,7 @@ import { currentDocId, loadDoc, rememberCurrent, requestPersistence, saveDoc } f
 import { thumbnailSvg } from "./io/exportSvg";
 import { finishPen, penInProgress, penUndo } from "./tools/penTool";
 import { saveCurrent } from "./io/saveCurrent";
-import { deleteAnchor } from "./tools/directTool";
+import { deleteAnchor, nudgeAnchors } from "./tools/directTool";
 import { scale, rotate, translate } from "./model/matrix";
 
 function useBoot() {
@@ -83,14 +83,17 @@ function useShortcuts() {
         e.preventDefault();
         ds.zOrder(e.shiftKey ? "back" : "backward");
       } else if (k === "backspace" || k === "delete") {
-        if (ui.tool === "direct" && ui.anchor) deleteAnchor();
+        if (ui.tool === "direct" && ui.anchors.length) deleteAnchor();
         else ds.deleteSelection();
       } else if (k === "escape") {
         if (penInProgress()) finishPen(false);
         else if (ds.scope.kind === "monad" && !ds.selection.length) {
           ds.exitMonad();
           ui.requestFit();
-        } else ds.select([]);
+        } else {
+          ds.select([]);
+          ui.setAnchors([]);
+        }
       } else if (k === "enter" && penInProgress()) finishPen(false);
       else if (!mod && k === "v") ui.setTool("select");
       else if (!mod && k === "a") ui.setTool("direct");
@@ -99,7 +102,11 @@ function useShortcuts() {
       else if (!mod && k === "m") ui.setTool("shape");
       else if (!mod && k === "0") ui.requestFit();
       else if (!mod && k === " " && e.shiftKey) ui.setPlaying(!ui.playing);
-      else if (!mod && ds.selection.length && ["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)) {
+      else if (!mod && ui.tool === "direct" && ui.anchors.length && ["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        nudgeAnchors(k === "arrowleft" ? -step : k === "arrowright" ? step : 0, k === "arrowup" ? -step : k === "arrowdown" ? step : 0);
+      } else if (!mod && ds.selection.length && ["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k)) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = k === "arrowleft" ? -step : k === "arrowright" ? step : 0;
