@@ -40,6 +40,18 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
+/**
+ * Ripple phase for copy j of n around a ring. One wave per ring makes radiate
+ * swing the whole ring off-center (every copy's offset adds up on one side), so
+ * the ripple runs floor(n/2) waves: alternating copies on an even ring, and never
+ * the single lopsided wave. Rings of 3 or fewer move in sync.
+ */
+export function ripplePhase(j: number, n: number): number {
+  const waves = Math.floor(n / 2);
+  if (waves < 2) return 0;
+  return ((j * waves) % n) / n;
+}
+
 export function radialAngles(count: number, sweep: number, angle: number): number[] {
   const n = Math.max(1, Math.round(count));
   const full = sweep >= 0.999;
@@ -82,7 +94,7 @@ export function applyModifier(copies: Copy[], mod: Modifier, base: Box): Copy[] 
             m: multiply(ringM, c.m),
             tint: c.tint,
             opacity: c.opacity,
-            phase: j / angles.length,
+            phase: ripplePhase(j, angles.length),
             out: mod.rotateCopies ? u : outVec,
           });
         }
@@ -128,7 +140,8 @@ export function applyModifier(copies: Copy[], mod: Modifier, base: Box): Copy[] 
         const s = mod.scaleMin + rnd() * (mod.scaleMax - mod.scaleMin);
         const rot = (rnd() - 0.5) * mod.rotateRange;
         const place = chain(scaleAbout(s, s, c0), rotateAbout(rot, c0), translate(p.x - c0.x, p.y - c0.y));
-        for (const c of copies) out.push({ ...c, m: multiply(place, c.m), phase: k / Math.max(1, n), out: unit(p.x - mod.center.x, p.y - mod.center.y) });
+        // "out" lives in pre-copy space, so undo this copy's random turn.
+        for (const c of copies) out.push({ ...c, m: multiply(place, c.m), phase: k / Math.max(1, n), out: apply(rotate(-rot), unit(p.x - mod.center.x, p.y - mod.center.y)) });
       }
       return out;
     }

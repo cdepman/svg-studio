@@ -122,10 +122,10 @@ function copyMotion(node: SceneNode, motion: Motion | undefined, c: Copy, c0: { 
   const stag = (period: number): CSSProperties | undefined =>
     motion.stagger && period > 0 ? { animationDelay: `${(-c.phase * period).toFixed(3)}s` } : undefined;
   let out = child;
-  if (motion.copySpin) {
-    const period = 360 / Math.abs(motion.copySpin);
-    out = around(c0, motionClass(node.id, "cspin"), stag(period), out);
-  }
+  // Spin each is never staggered: a delay on a constant-rate spin is just a fixed
+  // extra angle per copy, which breaks the ring's symmetry (positive rates double
+  // each copy's turn, negative ones cancel it).
+  if (motion.copySpin) out = around(c0, motionClass(node.id, "cspin"), undefined, out);
   if (motion.pulse.amount) out = around(c0, motionClass(node.id, "pulse"), stag(motion.pulse.period), out);
   if (motion.radiate.amount) {
     out = (

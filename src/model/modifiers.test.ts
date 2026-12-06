@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "./matrix";
-import { countCopies, expandCopies, transformModifiers } from "./modifiers";
+import { countCopies, expandCopies, ripplePhase, transformModifiers } from "./modifiers";
 import { newModifier } from "./defaults";
 import { translate, scale } from "./matrix";
 import type { EchoModifier, Modifier, RadialModifier, ScatterModifier } from "./types";
@@ -83,5 +83,26 @@ describe("transformModifiers", () => {
     const [m] = transformModifiers([radial()], translate(5, 7)) as RadialModifier[];
     near(m.center.x, 5);
     near(m.center.y, 7);
+  });
+});
+
+describe("ripplePhase", () => {
+  it("never runs a single lopsided wave around the ring", () => {
+    // Radiate offsets sum to zero for any wave count except ±1 (mod n).
+    for (const n of [2, 3, 4, 5, 6, 8, 12]) {
+      const ph = Array.from({ length: n }, (_, j) => ripplePhase(j, n));
+      let sx = 0;
+      let sy = 0;
+      ph.forEach((p, j) => {
+        const a = (2 * Math.PI * j) / n;
+        const w = Math.sin(2 * Math.PI * (0.3 - p));
+        sx += Math.cos(a) * w;
+        sy += Math.sin(a) * w;
+      });
+      expect(Math.hypot(sx, sy)).toBeLessThan(1e-9);
+    }
+  });
+  it("alternates copies on an even ring", () => {
+    expect(Array.from({ length: 8 }, (_, j) => ripplePhase(j, 8))).toEqual([0, 0.5, 0, 0.5, 0, 0.5, 0, 0.5]);
   });
 });
