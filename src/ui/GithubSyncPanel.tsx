@@ -74,7 +74,7 @@ export function GithubSyncPanel({ onClose, onSynced }: { onClose: () => void; on
         </button>
       </div>
       <p className="sync-help">
-        Each design is saved as an SVG in the repo's <code>studio/</code> folder. The SVG opens in any app, and reopens here fully editable. Use a{" "}
+        Designs sync to the repo's <code>studio/</code> folder and your monad library to <code>monads/</code>, as SVGs that open in any app and reopen here fully editable. The Archive tab reads <code>archive/</code>. Use a{" "}
         <a href={TOKEN_URL} target="_blank" rel="noreferrer">
           fine-grained token
         </a>{" "}

@@ -11,7 +11,8 @@
 // fine-grained token limited to one repo with "Contents: read and write" is all
 // it needs.
 import type { Doc } from "../model/types";
-import { listDocs, loadDoc, saveDoc } from "./persist";
+import { getLibraryItem, listDocs, listLibrary, loadDoc, putLibraryItem, saveDoc } from "./persist";
+import { libraryItemSvg, parseLibraryItemSvg, type LibraryItem } from "./library";
 import { studioSvg, extractDoc } from "./studioSvg";
 import { thumbnailSvg } from "./exportSvg";
 import { safeName } from "./files";
@@ -159,81 +160,178 @@ export async function testConnection(c: GithubConfig): Promise<{ private: boolea
   return { private: r.private };
 }
 
-export async function sync(c: GithubConfig, onProgress: (msg: string) => void = () => {}): Promise<SyncResult> {
-  const state = loadState(c);
-  const result: SyncResult = { pushed: 0, pulled: 0, conflicts: 0, updatedIds: [], commitUrl: null };
-  const prefix = c.folder.replace(/^\/+|\/+$/g, "") + "/";
-
-  onProgress("Checking GitHub…");
+/** The files under the branch's head commit (paths, blob ids, sizes). */
+export async function repoSnapshot(c: GithubConfig) {
   const head = await headCommit(c);
   const commit = await gh<{ tree: { sha: string } }>(c, `/repos/${c.repo}/git/commits/${head}`);
-  const tree = await gh<{ tree: { path: string; type: string; sha: string }[] }>(c, `/repos/${c.repo}/git/trees/${commit.tree.sha}?recursive=1`);
-  const remote = new Map(tree.tree.filter((t) => t.type === "blob" && t.path.startsWith(prefix) && t.path.endsWith(".svg")).map((t) => [t.path, t.sha]));
+  const tree = await gh<{ tree: { path: string; type: string; sha: string; size?: number }[] }>(c, `/repos/${c.repo}/git/trees/${commit.tree.sha}?recursive=1`);
+  const files = new Map(tree.tree.filter((t) => t.type === "blob").map((t) => [t.path, { sha: t.sha, size: t.size ?? 0 }]));
+  return { head, treeSha: commit.tree.sha, files };
+}
 
-  // --- Pull -----------------------------------------------------------------
-  let metas = new Map((await listDocs()).map((m) => [m.id, m]));
+/** One file's text, straight from GitHub (works up to 100 MB). */
+export async function fetchRaw(c: GithubConfig, path: string): Promise<string> {
+  const res = await fetch(`${API}/repos/${c.repo}/contents/${enc(path)}?ref=${encodeURIComponent(c.branch)}`, {
+    headers: { Accept: "application/vnd.github.raw", Authorization: `Bearer ${c.token}`, "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (!res.ok) throw new GithubError(res.status, res.status === 404 ? `${path} isn't in ${c.repo}.` : res.statusText);
+  return await res.text();
+}
+
+/**
+ * A kind of thing that syncs to one folder: designs to studio/, library
+ * monads to monads/. Each local record becomes one SVG file.
+ */
+export interface Collection<P> {
+  folder: string;
+  noun: string;
+  list(): Promise<{ id: string; name: string; updatedAt: number }[]>;
+  /** The file to upload for a record, or null if it's gone. */
+  toFile(id: string): Promise<string | null>;
+  /** Parse a downloaded file; null when it isn't one of ours. */
+  fromFile(text: string): { payload: P; id: string | null } | null;
+  /** Store a downloaded record under an id; resolves to its new updatedAt. */
+  save(id: string, payload: P): Promise<number>;
+  /** Store a downloaded record as a new copy (used when both sides changed). */
+  saveCopy(payload: P): Promise<void>;
+  newId(): string;
+}
+
+export const docCollection = (folder: string): Collection<Doc> => ({
+  folder,
+  noun: "design",
+  list: listDocs,
+  async toFile(id) {
+    const doc = await loadDoc(id);
+    return doc && studioSvg(doc, id);
+  },
+  fromFile(text) {
+    const f = extractDoc(text);
+    return f && { payload: f.doc, id: f.id };
+  },
+  async save(id, doc) {
+    return (await saveDoc(id, doc, thumbnailSvg(doc))).updatedAt;
+  },
+  async saveCopy(doc) {
+    const copy = { ...doc, name: `${doc.name} (from GitHub)` };
+    await saveDoc(uid("d"), copy, thumbnailSvg(copy));
+  },
+  newId: () => uid("d"),
+});
+
+export const libraryCollection: Collection<LibraryItem> = {
+  folder: "monads",
+  noun: "monad",
+  list: listLibrary,
+  async toFile(id) {
+    const item = await getLibraryItem(id);
+    return item && libraryItemSvg(item);
+  },
+  fromFile(text) {
+    const item = parseLibraryItemSvg(text);
+    return item && { payload: item, id: item.id };
+  },
+  async save(id, item) {
+    return (await putLibraryItem({ ...item, id })).updatedAt;
+  },
+  async saveCopy(item) {
+    await putLibraryItem({ ...item, id: uid("lib"), name: `${item.name} (from GitHub)` });
+  },
+  newId: () => uid("lib"),
+};
+
+interface Upload {
+  path: string;
+  content: string;
+  id: string;
+  updatedAt: number;
+  state: Record<string, Synced>;
+}
+
+async function pullAndPlan<P>(
+  c: GithubConfig,
+  col: Collection<P>,
+  remoteAll: Map<string, { sha: string }>,
+  result: SyncResult,
+  onProgress: (msg: string) => void
+): Promise<{ uploads: Upload[]; state: Record<string, Synced>; key: GithubConfig }> {
+  const key = { ...c, folder: col.folder };
+  const state = loadState(key);
+  const prefix = col.folder.replace(/^\/+|\/+$/g, "") + "/";
+  const remote = new Map([...remoteAll].filter(([p]) => p.startsWith(prefix) && p.endsWith(".svg")).map(([p, f]) => [p, f.sha]));
+
+  // Pull
+  let metas = new Map((await col.list()).map((m) => [m.id, m]));
   const changed = [...remote].filter(([path, sha]) => state[path]?.sha !== sha);
   let i = 0;
   for (const [path, sha] of changed) {
-    onProgress(`Downloading ${++i} of ${changed.length}…`);
+    onProgress(`Downloading ${col.noun}s: ${++i} of ${changed.length}…`);
     const blob = await gh<{ content: string }>(c, `/repos/${c.repo}/git/blobs/${sha}`);
-    let found: { doc: Doc; id: string | null } | null = null;
+    let found: { payload: P; id: string | null } | null = null;
     try {
-      found = extractDoc(decodeBase64(blob.content));
+      found = col.fromFile(decodeBase64(blob.content));
     } catch {
       found = null;
     }
-    if (!found) continue; // not a studio file; leave it alone
+    if (!found) continue; // not one of ours; leave it alone
     const known = state[path];
-    const docId = known?.docId ?? (found.id && !metas.has(found.id) ? found.id : uid("d"));
-    const local = metas.get(docId);
+    const id = known?.docId ?? (found.id && !metas.has(found.id) ? found.id : col.newId());
+    const local = metas.get(id);
     if (known && local && local.updatedAt > known.syncedAt) {
-      // Edited in both places: keep both.
-      const copy = { ...found.doc, name: `${found.doc.name} (from GitHub)` };
-      await saveDoc(uid("d"), copy, thumbnailSvg(copy));
+      // Changed in both places: keep both. The local one is pushed over this path below.
+      await col.saveCopy(found.payload);
       result.conflicts++;
-      // The local version will be pushed over this path below.
       state[path] = { ...known, sha };
       continue;
     }
-    const meta = await saveDoc(docId, found.doc, thumbnailSvg(found.doc));
-    state[path] = { docId, sha, syncedAt: meta.updatedAt };
+    const updatedAt = await col.save(id, found.payload);
+    state[path] = { docId: id, sha, syncedAt: updatedAt };
     result.pulled++;
-    if (local) result.updatedIds.push(docId);
+    if (local) result.updatedIds.push(id);
   }
-  saveState(c, state);
+  saveState(key, state);
 
-  // --- Push -----------------------------------------------------------------
-  metas = new Map((await listDocs()).map((m) => [m.id, m]));
+  // Plan the push
+  metas = new Map((await col.list()).map((m) => [m.id, m]));
   const pathOf = new Map(Object.entries(state).map(([p, s]) => [s.docId, p]));
   const taken = new Set([...remote.keys(), ...Object.keys(state)]);
-  const files: { path: string; content: string; docId: string; updatedAt: number }[] = [];
+  const uploads: Upload[] = [];
   for (const meta of metas.values()) {
     let path = pathOf.get(meta.id);
     const s = path ? state[path] : undefined;
-    const needs = !path || !s || meta.updatedAt > s.syncedAt || !remote.has(path);
-    if (!needs) continue;
-    const doc = await loadDoc(meta.id);
-    if (!doc) continue;
+    if (path && s && meta.updatedAt <= s.syncedAt && remote.has(path)) continue;
+    const content = await col.toFile(meta.id);
+    if (!content) continue;
     if (!path) {
       const base = `${prefix}${safeName(meta.name)}`;
       path = taken.has(`${base}.svg`) ? `${base}-${meta.id.slice(-5)}.svg` : `${base}.svg`;
       taken.add(path);
     }
-    files.push({ path, content: studioSvg(doc, meta.id), docId: meta.id, updatedAt: meta.updatedAt });
+    uploads.push({ path, content, id: meta.id, updatedAt: meta.updatedAt, state });
   }
+  return { uploads, state, key };
+}
 
-  if (files.length) {
-    onProgress(`Uploading ${files.length} design${files.length === 1 ? "" : "s"}…`);
+export async function sync(c: GithubConfig, onProgress: (msg: string) => void = () => {}, collections: Collection<any>[] = [docCollection(c.folder), libraryCollection]): Promise<SyncResult> {
+  const result: SyncResult = { pushed: 0, pulled: 0, conflicts: 0, updatedIds: [], commitUrl: null };
+
+  onProgress("Checking GitHub…");
+  const snap = await repoSnapshot(c);
+  const plans = [];
+  for (const col of collections) plans.push(await pullAndPlan(c, col, snap.files, result, onProgress));
+  const uploads = plans.flatMap((p) => p.uploads);
+
+  if (uploads.length) {
+    onProgress(`Uploading ${uploads.length} file${uploads.length === 1 ? "" : "s"}…`);
     const newTree = await gh<{ sha: string }>(c, `/repos/${c.repo}/git/trees`, {
       method: "POST",
-      body: JSON.stringify({ base_tree: commit.tree.sha, tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })) }),
+      body: JSON.stringify({ base_tree: snap.treeSha, tree: uploads.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })) }),
     });
-    const names = files.map((f) => f.path.slice(prefix.length).replace(/\.svg$/, ""));
-    const message = files.length === 1 ? `Update ${names[0]}` : `Update ${files.length} designs\n\n${names.map((n) => `- ${n}`).join("\n")}`;
+    const names = uploads.map((f) => f.path.replace(/\.svg$/, ""));
+    const message = uploads.length === 1 ? `Update ${names[0]}` : `Update ${uploads.length} files\n\n${names.map((n) => `- ${n}`).join("\n")}`;
     const newCommit = await gh<{ sha: string; html_url: string }>(c, `/repos/${c.repo}/git/commits`, {
       method: "POST",
-      body: JSON.stringify({ message, tree: newTree.sha, parents: [head] }),
+      body: JSON.stringify({ message, tree: newTree.sha, parents: [snap.head] }),
     });
     try {
       await gh(c, `/repos/${c.repo}/git/refs/heads/${enc(c.branch)}`, { method: "PATCH", body: JSON.stringify({ sha: newCommit.sha }) });
@@ -241,12 +339,12 @@ export async function sync(c: GithubConfig, onProgress: (msg: string) => void = 
       if (e instanceof GithubError && e.status === 422) throw new Error("GitHub changed while syncing. Sync again.");
       throw e;
     }
-    for (const f of files) state[f.path] = { docId: f.docId, sha: await gitBlobSha(f.content), syncedAt: f.updatedAt };
-    result.pushed = files.length;
+    for (const f of uploads) f.state[f.path] = { docId: f.id, sha: await gitBlobSha(f.content), syncedAt: f.updatedAt };
+    result.pushed = uploads.length;
     result.commitUrl = newCommit.html_url;
   }
 
-  saveState(c, state);
+  for (const p of plans) saveState(p.key, p.state);
   localStorage.setItem(stateKey(c) + ":at", String(Date.now()));
   return result;
 }

@@ -32,21 +32,20 @@ export async function openDocumentFile() {
   if (/\.ai$/i.test(f.name)) return aiHelp();
   try {
     const text = await readText(f);
-    let doc: Doc;
-    const saved = extractDoc(text);
-    if (saved) {
-      doc = saved.doc;
-    } else if (/\.svg$/i.test(f.name) || text.trimStart().startsWith("<")) {
-      const r = importSvgText(text);
-      doc = { ...newDoc(f.name.replace(/\.[^.]+$/, "")), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: r.nodes };
-      toast(`Opened ${f.name}: ${r.stats.paths} shapes${r.stats.raw ? `, ${r.stats.raw} kept as-is (masks, images, text)` : ""}.`);
-    } else {
-      doc = parseRrs(text);
-    }
+    const doc = /\.svg$/i.test(f.name) || text.trimStart().startsWith("<") ? docFromSvgText(text, f.name) : parseRrs(text);
     await openAsNew(doc);
   } catch (e) {
     toast(`Couldn't open ${f.name}: ${(e as Error).message}`);
   }
+}
+
+/** An SVG as a document: the saved design if the studio wrote it, else its shapes made editable. */
+export function docFromSvgText(text: string, filename: string): Doc {
+  const saved = extractDoc(text);
+  if (saved) return saved.doc;
+  const r = importSvgText(text);
+  toast(`Opened ${filename}: ${r.stats.paths} shapes${r.stats.raw ? `, ${r.stats.raw} kept as-is (masks, images, text)` : ""}.`);
+  return { ...newDoc(filename.replace(/\.[^.]+$/, "")), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: r.nodes };
 }
 
 export async function openAsNew(doc: Doc) {

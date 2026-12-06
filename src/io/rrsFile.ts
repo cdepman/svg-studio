@@ -13,7 +13,7 @@ export function serializeDoc(doc: Doc): string {
 }
 
 /** Raw markup is the one place stored HTML reaches the DOM; re-sanitize it on every load. */
-function resanitize(doc: Doc): Doc {
+export function resanitize(doc: Doc): Doc {
   const fix = (nodes: SceneNode[]): SceneNode[] =>
     nodes.map((n) => {
       if (n.type === "raw") {

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "convert:archive": "node scripts/convert-archive.mjs"
+    "convert:archive": "node scripts/convert-archive.mjs",
+    "archive:index": "node scripts/archive-index.mjs"
   },
   "dependencies": {
     "dompurify": "^3.2.4",

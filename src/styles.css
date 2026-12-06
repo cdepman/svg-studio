@@ -436,6 +436,16 @@ input[type="color"]::-moz-color-swatch { border: 2px solid var(--bg-3); border-r
 .monad-actions { display: flex; align-items: center; }
 .monad-actions .text-btn { padding: 0 8px; font-size: 12.5px; }
 .monad-actions .mini { margin-left: auto; }
+.lib-filter { padding: 8px 8px 0; }
+.lib-filter input, .lib-tag-input { width: 100%; height: 32px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; font-size: 12.5px; }
+.lib-tag-input { height: 26px; background: transparent; border-color: transparent; color: var(--text-2); font-size: 11.5px; padding: 0 2px; }
+.lib-tag-input:focus { background: var(--bg-3); outline: none; }
+.lib-tags { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 8px 0; }
+.lib-tags button { background: var(--bg-2); border-radius: 12px; padding: 4px 10px; font-size: 11.5px; color: var(--text-2); }
+.lib-tags button.on { background: var(--accent); color: #fff; }
+.lib-thumb { display: block; width: 100%; aspect-ratio: 1; background: var(--bg-0); border-radius: 7px; padding: 6px; }
+.lib-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lib-source { color: var(--text-3); font-size: 11px; padding: 0 2px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .starter-head { padding: 12px 12px 0; color: var(--text-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
 .starter-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 16px; }
 .starter-list button { background: var(--bg-2); border-radius: 8px; padding: 7px 10px; font-size: 12px; color: var(--text-2); }
@@ -496,10 +506,24 @@ input[type="color"]::-moz-color-swatch { border: 2px solid var(--bg-3); border-r
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  /* Without this, many rows in a fixed-height scroller get squashed. */
+  grid-auto-rows: max-content;
   gap: 16px;
   padding: 20px;
   align-content: start;
 }
+.gallery-tabs { display: flex; gap: 4px; margin-left: 12px; background: var(--bg-1); border-radius: 10px; padding: 3px; }
+.gallery-tabs button { height: 32px; padding: 0 14px; border-radius: 8px; color: var(--text-2); font-weight: 500; }
+.gallery-tabs button.on { background: var(--bg-3); color: var(--text); }
+.archive-bar { display: flex; align-items: center; gap: 14px; padding: 14px 20px 0; flex-wrap: wrap; }
+.archive-bar input { width: 260px; height: 36px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.archive-bar span { color: var(--text-3); font-size: 12.5px; }
+.archive-empty { padding: 40px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: var(--text-2); max-width: 520px; }
+.archive-thumb { background: #fff; display: flex; align-items: center; justify-content: center; }
+.archive-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.archive-thumb span { color: #999; font-size: 12px; }
+.doc-card.busy { opacity: 0.55; }
+.text-btn.small { padding: 0 8px; height: 28px; font-size: 12px; }
 .doc-card { background: var(--bg-1); border-radius: 14px; overflow: hidden; border: 2px solid transparent; }
 .doc-card.current { border-color: var(--accent); }
 .doc-thumb { display: block; width: 100%; aspect-ratio: 1; background: var(--bg-2); }

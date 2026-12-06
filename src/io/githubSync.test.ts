@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gitBlobSha, sync, type GithubConfig } from "./githubSync";
-import { deleteDoc, listDocs, loadDoc, saveDoc } from "./persist";
+import { deleteDoc, deleteLibraryItem, listDocs, listLibrary, loadDoc, putLibraryItem, saveDoc } from "./persist";
+import { itemFromMonad, libraryItemSvg } from "./library";
 import { studioSvg } from "./studioSvg";
 import { newDoc } from "../model/defaults";
 
@@ -70,6 +71,7 @@ let gh: FakeGithub;
 beforeEach(async () => {
   localStorage.clear();
   for (const d of await listDocs()) await deleteDoc(d.id);
+  for (const d of await listLibrary()) await deleteLibraryItem(d.id);
   gh = new FakeGithub();
   vi.stubGlobal("fetch", gh.fetch);
 });
@@ -129,5 +131,19 @@ describe("GitHub sync", () => {
     expect(gh.files()["studio/sunflower.svg"]).toContain('"width":111');
     // The rescued copy goes up as its own file.
     expect(Object.keys(gh.files())).toContain("studio/sunflower-from-github.svg");
+  });
+
+  it("syncs the monad library to monads/", async () => {
+    const doc = newDoc("Garden");
+    const m = { id: "mo1", name: "Petal", createdAt: 1, children: [] };
+    await putLibraryItem({ ...itemFromMonad({ ...doc, monads: [m] }, m), id: "lib1", tags: ["flowers"] });
+    expect((await sync(cfg)).pushed).toBe(1);
+    expect(Object.keys(gh.files())).toEqual(["monads/petal.svg"]);
+    // A monad added on another device comes down.
+    const other = { ...itemFromMonad({ ...doc, monads: [m] }, m), id: "lib2", name: "Leaf" };
+    await gh.put("monads/leaf.svg", libraryItemSvg(other));
+    const r = await sync(cfg);
+    expect(r).toMatchObject({ pulled: 1, pushed: 0 });
+    expect((await listLibrary()).map((i) => i.name).sort()).toEqual(["Leaf", "Petal"]);
   });
 });

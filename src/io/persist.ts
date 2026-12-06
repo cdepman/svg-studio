@@ -2,10 +2,12 @@
 // lists from here. Metadata (with a small SVG thumbnail) is stored apart from
 // the full document so the gallery opens fast.
 import type { Doc } from "../model/types";
+import type { LibraryItem } from "./library";
 
 const DB_NAME = "radial-repeat-studio-v2";
 const META = "meta";
 const DATA = "data";
+const LIBRARY = "library";
 const CURRENT = "rrs2.currentDoc";
 
 export interface DocMeta {
@@ -21,11 +23,12 @@ let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   if (!dbp) {
     dbp = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
+      const req = indexedDB.open(DB_NAME, 2);
       req.onupgradeneeded = () => {
         const d = req.result;
         if (!d.objectStoreNames.contains(META)) d.createObjectStore(META, { keyPath: "id" });
         if (!d.objectStoreNames.contains(DATA)) d.createObjectStore(DATA, { keyPath: "id" });
+        if (!d.objectStoreNames.contains(LIBRARY)) d.createObjectStore(LIBRARY, { keyPath: "id" });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -68,6 +71,29 @@ export async function listDocs(): Promise<DocMeta[]> {
 export async function deleteDoc(id: string): Promise<void> {
   await tx(DATA, "readwrite", (s) => s.delete(id));
   await tx(META, "readwrite", (s) => s.delete(id));
+}
+
+// --- Monad library: shared by every document on this device ---------------
+
+export async function listLibrary(): Promise<LibraryItem[]> {
+  const all = await tx<LibraryItem[]>(LIBRARY, "readonly", (s) => s.getAll());
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function getLibraryItem(id: string): Promise<LibraryItem | null> {
+  return (await tx<LibraryItem | undefined>(LIBRARY, "readonly", (s) => s.get(id))) ?? null;
+}
+
+/** Store an item, stamping updatedAt (and createdAt the first time). */
+export async function putLibraryItem(item: LibraryItem): Promise<LibraryItem> {
+  const prev = await getLibraryItem(item.id);
+  const saved = { ...item, createdAt: prev?.createdAt ?? item.createdAt, updatedAt: Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1) };
+  await tx(LIBRARY, "readwrite", (s) => s.put(saved));
+  return saved;
+}
+
+export async function deleteLibraryItem(id: string): Promise<void> {
+  await tx(LIBRARY, "readwrite", (s) => s.delete(id));
 }
 
 export function rememberCurrent(id: string) {

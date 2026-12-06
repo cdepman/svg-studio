@@ -10,6 +10,7 @@ import { uid } from "../model/ids";
 import { Icon } from "./icons";
 import { openDocumentFile } from "./fileActions";
 import { GithubSyncPanel } from "./GithubSyncPanel";
+import { ArchiveView } from "./ArchiveView";
 import { loadConfig } from "../io/githubSync";
 
 export function Gallery() {
@@ -18,6 +19,7 @@ export function Gallery() {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [legacy, setLegacy] = useState(0);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [tab, setTab] = useState<"mine" | "archive">("mine");
   const ui = useUiStore.getState();
 
   const refresh = () => {
@@ -66,6 +68,14 @@ export function Gallery() {
     <div className="gallery">
       <header>
         <h2>Your work</h2>
+        <div className="gallery-tabs">
+          <button className={tab === "mine" ? "on" : ""} onClick={() => setTab("mine")}>
+            Designs
+          </button>
+          <button className={tab === "archive" ? "on" : ""} onClick={() => setTab("archive")}>
+            Archive
+          </button>
+        </div>
         <div className="spacer" />
         {legacy > 0 && (
           <button className="text-btn" onClick={migrate}>
@@ -88,6 +98,9 @@ export function Gallery() {
         )}
       </header>
       {syncOpen && <GithubSyncPanel onClose={() => setSyncOpen(false)} onSynced={refresh} />}
+      {tab === "archive" ? (
+        <ArchiveView key={syncOpen ? "a" : "b"} onConnect={() => setSyncOpen(true)} />
+      ) : (
       <div className="gallery-grid">
         {docs.map((d) => (
           <div key={d.id} className={d.id === currentId ? "doc-card current" : "doc-card"}>
@@ -115,6 +128,7 @@ export function Gallery() {
         ))}
         {!docs.length && <p className="empty">No documents yet. Tap New to start.</p>}
       </div>
+      )}
     </div>
   );
 }

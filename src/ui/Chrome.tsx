@@ -4,6 +4,7 @@ import { useDocStore } from "../store/docStore";
 import { useUiStore, type Tool } from "../store/uiStore";
 import { Icon } from "./icons";
 import { IconButton, Segmented, Slider, Toggle } from "./controls";
+import { useLibraryStore } from "../store/libraryStore";
 import { exportPngFile, exportRrsFile, exportSvgFile, monadsFromSvgFile, openDocumentFile, placeSvgFile } from "./fileActions";
 import { finishPen } from "../tools/penTool";
 import { deleteAnchor, toggleSmooth } from "../tools/directTool";
@@ -175,6 +176,7 @@ function SelectionActions() {
           }}
         />
       )}
+      <IconButton icon={<Icon.plus />} label="To library" onClick={() => useLibraryStore.getState().addSelection()} />
     </>
   );
 }
