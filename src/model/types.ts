@@ -122,6 +122,12 @@ export interface EchoModifier {
   scale: number;
   /** Rotation per step, degrees, about the source's center. */
   rotate: number;
+  /** Multiplier on every per-step amount (offset, scale, turn): lower packs the
+   *  copies closer along the same trail. Missing in older docs, read as 1. */
+  spacing?: number;
+  /** When on, changing the copy count rescales spacing so the trail keeps its
+   *  length: more copies fill in denser instead of reaching farther. */
+  lockLength?: boolean;
   /** Optional color the last copy blends to; intermediate copies interpolate. */
   colorTo: string | null;
   /** How much of the color shift to apply at the last copy (0..1). */

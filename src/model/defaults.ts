@@ -91,6 +91,8 @@ export function newModifier(kind: ModifierKind, base: { center: Pt; w: number; h
         dy: size * 0.03,
         scale: 0.97,
         rotate: 0,
+        spacing: 1,
+        lockLength: true,
         colorTo: "#ffffff",
         colorAmount: 0.6,
         opacityTo: 1,

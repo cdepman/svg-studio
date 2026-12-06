@@ -168,11 +168,21 @@ function RadialCard({ id, m }: { id: string; m: RadialModifier }) {
   );
 }
 
+/** New copy count; with lockLength on, spacing rescales so the trail keeps its reach. */
+function echoCount(m: EchoModifier, count: number): Partial<EchoModifier> {
+  if (!m.lockLength || count === m.count) return { count };
+  const sp = m.spacing ?? 1;
+  const reach = sp * Math.max(1, m.count - 1);
+  return { count, spacing: count > 1 ? Math.min(3, Math.max(0.01, reach / (count - 1))) : sp };
+}
+
 function EchoCard({ id, m }: { id: string; m: EchoModifier }) {
   const e = (patch: (m: EchoModifier) => Partial<EchoModifier>) => (d: Doc) => editMod<EchoModifier>(d, id, m.id, patch);
   return (
     <>
-      <DocSlider label="Copies" value={m.count} min={1} max={80} apply={(d, v) => e(() => ({ count: Math.round(v) }))(d)} format={(v) => String(Math.round(v))} />
+      <DocSlider label="Copies" value={m.count} min={1} max={200} apply={(d, v) => e((cur) => echoCount(cur, Math.round(v)))(d)} format={(v) => String(Math.round(v))} />
+      <DocSlider label="Spacing" value={(m.spacing ?? 1) * 100} min={1} max={300} step={0.5} apply={(d, v) => e(() => ({ spacing: v / 100 }))(d)} format={(v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}%`} />
+      <Toggle label="Keep length when adding copies" value={m.lockLength ?? false} onChange={(v) => useDocStore.getState().commit(e(() => ({ lockLength: v })))} />
       <DocSlider label="Offset X" value={m.dx} min={-60} max={60} step={0.1} apply={(d, v) => e(() => ({ dx: v }))(d)} />
       <DocSlider label="Offset Y" value={m.dy} min={-60} max={60} step={0.1} apply={(d, v) => e(() => ({ dy: v }))(d)} />
       <DocSlider label="Scale step" value={m.scale * 100} min={80} max={110} step={0.1} apply={(d, v) => e(() => ({ scale: v / 100 }))(d)} format={(v) => `${v.toFixed(1)}%`} />

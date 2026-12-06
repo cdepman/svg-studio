@@ -103,11 +103,13 @@ export function applyModifier(copies: Copy[], mod: Modifier, base: Box): Copy[] 
     }
     case "echo": {
       const n = Math.max(1, Math.round(mod.count));
+      const sp = mod.spacing ?? 1;
       const stack: Copy[][] = [];
       for (let k = 0; k < n; k++) {
         const t = n > 1 ? k / (n - 1) : 0;
-        const s = Math.pow(mod.scale, k);
-        const step = chain(scaleAbout(s, s, c0), rotateAbout(mod.rotate * k, c0), translate(mod.dx * k, mod.dy * k));
+        const ks = k * sp; // fractional step position along the trail
+        const s = Math.pow(mod.scale, ks);
+        const step = chain(scaleAbout(s, s, c0), rotateAbout(mod.rotate * ks, c0), translate(mod.dx * ks, mod.dy * ks));
         stack.push(
           copies.map((c) => ({
             m: multiply(step, c.m),

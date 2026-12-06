@@ -67,6 +67,17 @@ describe("stacking", () => {
     expect(copies[0].tint?.amount).toBeCloseTo(0.6);
   });
 
+  it("echo spacing packs copies along the same trail", () => {
+    const mk = (over: Partial<EchoModifier>) => ({ ...(newModifier("echo", { center: { x: 0, y: -100 }, w: 20, h: 20 }) as EchoModifier), originalOnTop: false, scale: 1, dx: 10, dy: 0, ...over });
+    const loose = expandCopies([mk({ count: 3, spacing: 1 })], base).map((c) => apply(c.m, { x: 0, y: -100 }).x);
+    const tight = expandCopies([mk({ count: 3, spacing: 0.25 })], base).map((c) => apply(c.m, { x: 0, y: -100 }).x);
+    near(loose[2], 20);
+    near(tight[2], 5);
+    const legacy = mk({ count: 3 });
+    delete legacy.spacing;
+    near(apply(expandCopies([legacy], base)[2].m, { x: 0, y: -100 }).x, 20);
+  });
+
   it("scatter is deterministic for a seed", () => {
     const sc = { ...(newModifier("scatter", { center: { x: 0, y: 0 }, w: 20, h: 20 }) as ScatterModifier), seed: 42 };
     const a = expandCopies([sc], base).map((c) => c.m);
