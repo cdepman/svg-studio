@@ -19,6 +19,21 @@ describe("importSvgText", () => {
     expect(p.type === "path" && p.style.fill.kind === "solid" && p.style.fill.color).toBe("#123456");
   });
 
+  it("keeps the shape when cairo wraps a gradient shape in a second, bounding-box clip", () => {
+    const body = `<defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></radialGradient>
+      <clipPath id="box"><path d="M 10 10 L 90 10 L 90 90 L 10 90 Z M 10 10 "/></clipPath>
+      <clipPath id="shape"><path d="M10.4 10.2L89.7 10.3L50 89.6Z"/></clipPath></defs>
+      <g clip-path="url(#box)"><g clip-path="url(#shape)"><path fill="url(#g)" d="M 0 0 L 100 0 L 100 100 L 0 100 Z M 0 0 "/></g></g>`;
+    const r = importSvgText(svg(body));
+    expect(r.nodes.length).toBe(1);
+    const p = r.nodes[0];
+    expect(p.type).toBe("path");
+    if (p.type !== "path") return;
+    expect(p.style.fill.kind).toBe("radial");
+    expect(p.paths[0].segs.length).toBe(3); // the triangle, not its bounding box
+    expect(p.clip).toBeUndefined();
+  });
+
   it("folds cairo's clipped gradient rects back into gradient-filled shapes", () => {
     const body = `<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0"><stop offset="0" stop-color="#000"/><stop offset="0.5" stop-color="#808080"/><stop offset="1" stop-color="#fff"/></linearGradient>
       <clipPath id="c"><path d="M10 10L90 10L50 90Z"/></clipPath></defs>

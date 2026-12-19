@@ -242,7 +242,8 @@ function toStyle(css: Css, ctx: Ctx): Style {
 function shapePaths(el: Element): Subpath[] | null {
   switch (el.tagName) {
     case "path":
-      return parsePathData(el.getAttribute("d") ?? "");
+      // Drop lone points: cairo ends every closed path with a stray "M x y".
+      return parsePathData(el.getAttribute("d") ?? "").filter((sp) => sp.segs.length > 1);
     case "rect": {
       const w = num(el.getAttribute("width"));
       const h = num(el.getAttribute("height"));
@@ -311,6 +312,48 @@ function clipPaths(id: string, ctx: Ctx): Subpath[] | null {
   return out;
 }
 
+function isRect(paths: Subpath[]): boolean {
+  if (paths.length !== 1 || paths[0].segs.length !== 4) return false;
+  const s = paths[0].segs;
+  if (s.some((p) => p.ix || p.iy || p.ox || p.oy)) return false;
+  return s.every((p, i) => {
+    const q = s[(i + 1) % 4];
+    return Math.abs(p.x - q.x) < 1e-6 || Math.abs(p.y - q.y) < 1e-6;
+  });
+}
+
+/** Is this path a straight-edged convex box that covers the whole clip (so the clip is the real shape)? */
+function coversClip(k: PathNode, clip: Subpath[]): boolean {
+  const subs = k.paths.filter((sp) => sp.segs.length > 1);
+  if (subs.length !== 1) return false;
+  const segs = transformPaths(k.transform, subs)[0].segs;
+  if (segs.length < 3 || segs.length > 8 || segs.some((p) => p.ix || p.iy || p.ox || p.oy)) return false;
+  const cb = pathsBounds(clip);
+  if (!cb) return false;
+  // Shrink a little: cairo's boxes are sometimes a hair smaller than the shape's bounds.
+  const pad = Math.min(1, cb.w / 4, cb.h / 4);
+  const corners = [
+    { x: cb.x + pad, y: cb.y + pad },
+    { x: cb.x + cb.w - pad, y: cb.y + pad },
+    { x: cb.x + cb.w - pad, y: cb.y + cb.h - pad },
+    { x: cb.x + pad, y: cb.y + cb.h - pad },
+  ];
+  // Convex polygon test: every corner on the same side of every edge.
+  let sign = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const a = segs[i];
+    const b = segs[(i + 1) % segs.length];
+    for (const c of corners) {
+      const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (Math.abs(cross) < 1e-9) continue;
+      const sg = cross > 0 ? 1 : -1;
+      if (sign === 0) sign = sg;
+      else if (sg !== sign) return false;
+    }
+  }
+  return sign !== 0;
+}
+
 function rawNode(el: Element, transform: Mat, css: Css, ctx: Ctx): SceneNode {
   ctx.stats.raw++;
   const clone = el.cloneNode(true) as Element;
@@ -366,7 +409,10 @@ function convert(el: Element, inherited: Css, ctx: Ctx, extra: Mat = IDENTITY): 
     }
     if (!kids.length) return null;
     // cairo's gradient pattern: clip(shape) around one gradient-filled rect/path.
-    if (clip && kids.length === 1 && kids[0].type === "path" && !kids[0].clip && kids[0].style.stroke.kind === "none") {
+    // Only when the filled path is a mere backdrop (a straight-edged box covering the whole clip):
+    // pdftocairo also wraps the result in a second, bounding-box clip, and folding that one
+    // would replace the real shape with its bounding rectangle.
+    if (clip && kids.length === 1 && kids[0].type === "path" && !kids[0].clip && kids[0].style.stroke.kind === "none" && coversClip(kids[0], clip)) {
       const k = kids[0];
       const f = k.style.fill;
       if (f.kind === "linear" || f.kind === "radial") {
@@ -384,6 +430,14 @@ function convert(el: Element, inherited: Css, ctx: Ctx, extra: Mat = IDENTITY): 
         p.opacity = opacity * k.opacity;
         return p;
       }
+    }
+    // A rectangular clip around a single shape that already fits inside it does nothing.
+    if (clip && kids.length === 1 && kids[0].type === "path" && isRect(clip)) {
+      const cb = pathsBounds(clip)!;
+      const k = kids[0];
+      const nb = pathsBounds(transformPaths(k.transform, k.clip ?? k.paths));
+      const slack = 1 + (k.style.stroke.kind === "none" ? 0 : k.style.strokeWidth / 2);
+      if (nb && nb.x >= cb.x - slack && nb.y >= cb.y - slack && nb.x + nb.w <= cb.x + cb.w + slack && nb.y + nb.h <= cb.y + cb.h + slack) clip = undefined;
     }
     if (kids.length === 1 && !clip && opacity === 1) {
       const k = kids[0];
