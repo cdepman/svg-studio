@@ -1,5 +1,5 @@
 // "Save to GitHub" for the open design. Drafts stay on this device; pressing this is what
-// puts a design in the repo (after which "Sync now" keeps it up to date too).
+// puts a design in the repo, and only that design.
 import { useState } from "react";
 import { useDocStore } from "../store/docStore";
 import { useUiStore } from "../store/uiStore";
@@ -33,9 +33,8 @@ export function SaveToGithub() {
         const doc = await loadDoc(docId);
         if (doc) ds.load(docId, doc);
       }
-      const extra = r.pushed > 1 ? ` (and updated ${r.pushed - 1} other${r.pushed === 2 ? "" : "s"})` : "";
       if (r.conflicts) ui.showToast("It changed on GitHub too, so both versions were kept. Check the gallery.");
-      else ui.showToast(r.pushed ? `Saved to GitHub${extra}.` : "Already saved: GitHub has this version.");
+      else ui.showToast(r.pushed ? "Saved to GitHub." : "Already saved: GitHub has this version.");
     } catch (e) {
       ui.showToast(`Couldn't save to GitHub: ${(e as Error).message}`);
     } finally {

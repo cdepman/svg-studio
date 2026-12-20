@@ -113,6 +113,25 @@ describe("GitHub sync", () => {
     expect(Object.keys(gh.files())).toEqual(["studio/keeper.svg"]);
   });
 
+  it("saves only the one design, leaving other edits for a sync", async () => {
+    await saveDoc("d1", newDoc("One"), "");
+    await saveDoc("d2", newDoc("Two"), "");
+    await saveDesign(cfg, "d1");
+    await saveDesign(cfg, "d2");
+    const before = gh.files()["studio/two.svg"];
+
+    await saveDoc("d1", { ...newDoc("One"), width: 111 }, "");
+    await saveDoc("d2", { ...newDoc("Two"), width: 222 }, "");
+    const m = { id: "mo1", name: "Petal", createdAt: 1, children: [] };
+    await putLibraryItem({ ...itemFromMonad({ ...newDoc("Garden"), monads: [m] }, m), id: "lib1", tags: [] });
+    expect((await saveDesign(cfg, "d1")).pushed).toBe(1);
+    expect(gh.files()["studio/two.svg"]).toBe(before);
+    expect(Object.keys(gh.files()).sort()).toEqual(["studio/one.svg", "studio/two.svg"]);
+
+    // The other edit and the monad are still waiting, and a sync picks them up.
+    expect((await sync(cfg)).pushed).toBe(2);
+  });
+
   it("asks for a name only when there isn't a real one", () => {
     expect(["", "  ", "Untitled", "untitled 3"].map(needsName)).toEqual([true, true, true, true]);
     expect(["Sunflower", "Untitled-125", "Untitled dream"].map(needsName)).toEqual([false, false, false]);

@@ -197,6 +197,8 @@ export interface Collection<P> {
   /** Store a downloaded record as a new copy (used when both sides changed). */
   saveCopy(payload: P): Promise<void>;
   newId(): string;
+  /** When set, this sync touches that one record and nothing else, in either direction. */
+  only?: string;
   /** Whether a record that has never been on GitHub should be uploaded. Left out: always. */
   uploadsNew?(id: string): boolean;
 }
@@ -205,8 +207,9 @@ export interface Collection<P> {
  * Designs. Ones already on GitHub are kept up to date; a design that isn't there yet is
  * uploaded only when it is named in `adding` ("all" uploads every one).
  */
-export const docCollection = (folder: string, adding: ReadonlySet<string> | "all" = new Set()): Collection<Doc> => ({
+export const docCollection = (folder: string, adding: ReadonlySet<string> | "all" = new Set(), only?: string): Collection<Doc> => ({
   folder,
+  only,
   noun: "design",
   uploadsNew: (id) => adding === "all" || adding.has(id),
   list: listDocs,
@@ -271,7 +274,7 @@ async function pullAndPlan<P>(
 
   // Pull
   let metas = new Map((await col.list()).map((m) => [m.id, m]));
-  const changed = [...remote].filter(([path, sha]) => state[path]?.sha !== sha);
+  const changed = [...remote].filter(([path, sha]) => state[path]?.sha !== sha && (!col.only || state[path]?.docId === col.only));
   let i = 0;
   for (const [path, sha] of changed) {
     onProgress(`Downloading ${col.noun}s: ${++i} of ${changed.length}…`);
@@ -307,6 +310,7 @@ async function pullAndPlan<P>(
   const uploads: Upload[] = [];
   for (const meta of metas.values()) {
     let path = pathOf.get(meta.id);
+    if (col.only && meta.id !== col.only) continue;
     if (!path && col.uploadsNew && !col.uploadsNew(meta.id)) continue; // a draft: stays on this device
     const s = path ? state[path] : undefined;
     if (path && s && meta.updatedAt <= s.syncedAt && remote.has(path)) continue;
@@ -359,9 +363,9 @@ export async function sync(c: GithubConfig, onProgress: (msg: string) => void = 
   return result;
 }
 
-/** Put one design on GitHub (and bring everything already there up to date in the same commit). */
+/** Put one design on GitHub, or update it there. Nothing else is uploaded or downloaded. */
 export function saveDesign(c: GithubConfig, docId: string, onProgress: (msg: string) => void = () => {}): Promise<SyncResult> {
-  return sync(c, onProgress, [docCollection(c.folder, new Set([docId])), libraryCollection]);
+  return sync(c, onProgress, [docCollection(c.folder, new Set([docId]), docId)]);
 }
 
 /** Ids of the designs on this device that are on GitHub. */
