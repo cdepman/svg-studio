@@ -153,7 +153,8 @@ function NodeViewImpl({ node, ctx }: { node: SceneNode; ctx: RenderCtx }) {
   if (!node.visible) return null;
   const mods = node.modifiers.filter((m) => m.enabled);
   const motion = hasMotion(node.motion) ? node.motion : undefined;
-  const hit = ctx.interactive ? { "data-node-id": node.id } : {};
+  // The id lets the layers panel show a live preview with <use href="#n-…">.
+  const hit = ctx.interactive ? { "data-node-id": node.id, id: `n-${node.id}` } : {};
   const opacity = node.opacity === 1 ? undefined : node.opacity;
 
   if (!mods.length && !motion) {

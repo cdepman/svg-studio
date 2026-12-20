@@ -4,7 +4,9 @@ import { useDocStore } from "../store/docStore";
 import { isAdding, useUiStore } from "../store/uiStore";
 import type { Monad, SceneNode } from "../model/types";
 import { findNode, scopeChildren } from "../model/tree";
-import { listBounds } from "../model/bounds";
+import { listBounds, nodeBounds } from "../model/bounds";
+import { groupRuns } from "../io/autoGroup";
+import { withScopeChildren } from "../model/tree";
 import { Icon } from "./icons";
 import { paintSwatch } from "../render/paint";
 import { countCopies } from "../model/modifiers";
@@ -24,6 +26,11 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
   const swatch = node.type === "path" ? paintSwatch(node.style.fill) ?? paintSwatch(node.style.stroke) : null;
   const copies = countCopies(node.modifiers);
   const dropCls = drop?.id === node.id ? ` drop-${drop.where}` : "";
+  // Selecting something on the canvas opens the groups it sits in, so its row exists to scroll to.
+  const holdsSelection = node.type === "group" && selection.some((id) => findNode(node.children, id));
+  useEffect(() => {
+    if (holdsSelection) setOpen(true);
+  }, [holdsSelection]);
   return (
     <>
       <div
@@ -53,9 +60,7 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
         ) : (
           <span className="twisty" />
         )}
-        <span className="layer-kind" style={swatch ? { background: swatch } : undefined}>
-          {node.type === "instance" ? <Icon.monad /> : node.type === "group" ? <Icon.folder /> : null}
-        </span>
+        <LayerThumb node={node} swatch={swatch} />
         {editing ? (
           <input
             autoFocus
@@ -98,10 +103,49 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
   );
 }
 
+/** A small live picture of the layer, drawn by pointing at the shape already on the canvas. */
+function LayerThumb({ node, swatch }: { node: SceneNode; swatch: string | null }) {
+  const box = useMemo(() => (node.visible ? nodeBounds(useDocStore.getState().doc, node, true) : null), [node]);
+  const badge = node.type === "instance" ? <Icon.monad /> : node.type === "group" ? <Icon.folder /> : null;
+  if (!box || box.w + box.h <= 0)
+    return (
+      <span className="layer-kind" style={swatch ? { background: swatch } : undefined}>
+        {badge}
+      </span>
+    );
+  const pad = Math.max(box.w, box.h) * 0.08 || 1;
+  return (
+    <span className="layer-thumb">
+      <svg viewBox={`${box.x - pad} ${box.y - pad} ${box.w + pad * 2} ${box.h + pad * 2}`}>
+        <use href={`#n-${node.id}`} />
+      </svg>
+      {badge && <span className="layer-thumb-badge">{badge}</span>}
+    </span>
+  );
+}
+
 function LayerTree() {
+  const selection = useDocStore((s) => s.selection);
+  const treeRef = useRef<HTMLDivElement>(null);
+  // Bring the selected layer into view (after any groups around it have opened).
+  useEffect(() => {
+    const id = selection[selection.length - 1];
+    if (!id) return;
+    const t = setTimeout(() => treeRef.current?.querySelector(`[data-row-id="${id}"]`)?.scrollIntoView({ block: "nearest" }), 60);
+    return () => clearTimeout(t);
+  }, [selection]);
+  const tidy = () => {
+    const ds = useDocStore.getState();
+    const before = scopeChildren(ds.doc, ds.scope);
+    const after = groupRuns(before);
+    if (after === before) return useUiStore.getState().showToast("Nothing to tidy: no repeating runs of shapes here.");
+    ds.commit((d) => withScopeChildren(d, ds.scope, after));
+    useUiStore.getState().showToast(`Grouped ${before.length} layers into ${after.length}.`);
+  };
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const nodes = scopeChildren(doc, scope);
+  const canTidy = useMemo(() => nodes.length >= 12 && groupRuns(nodes) !== nodes, [nodes]);
   const [drop, setDrop] = useState<Drop>(null);
   const dragId = useRef<string | null>(null);
 
@@ -157,8 +201,13 @@ function LayerTree() {
   };
 
   return (
-    <div className="layer-tree" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrop(null)}>
+    <div className="layer-tree" ref={treeRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrop(null)}>
       {nodes.length === 0 && <p className="empty">Nothing here yet. Draw with the Pencil, or import an SVG.</p>}
+      {canTidy && (
+        <button className="text-btn tidy-btn" onClick={tidy} title="Group neighbouring shapes that repeat: same-color runs, and motifs drawn several times">
+          Tidy {nodes.length} layers into groups
+        </button>
+      )}
       {[...nodes].reverse().map((n) => (
         <Row key={n.id} node={n} depth={0} drop={drop} />
       ))}

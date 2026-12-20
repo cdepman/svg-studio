@@ -5,6 +5,7 @@ import { importSvgText } from "../io/importSvg";
 import { exportPng, exportSvg, thumbnailSvg } from "../io/exportSvg";
 import { parseRrs, serializeDoc } from "../io/rrsFile";
 import { embedDoc, extractDoc } from "../io/studioSvg";
+import { autoGroup } from "../io/autoGroup";
 import { pickFiles, safeName, saveFile } from "../io/files";
 import { saveDoc, rememberCurrent } from "../io/persist";
 import { newDoc, newGroup } from "../model/defaults";
@@ -45,7 +46,8 @@ export function docFromSvgText(text: string, filename: string): Doc {
   if (saved) return saved.doc;
   const r = importSvgText(text);
   toast(`Opened ${filename}: ${r.stats.paths} shapes${r.stats.raw ? `, ${r.stats.raw} kept as-is (masks, images, text)` : ""}.`);
-  return { ...newDoc(filename.replace(/\.[^.]+$/, "")), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: r.nodes };
+  // Converted Illustrator files arrive as one long flat list; rebuild groups from what repeats.
+  return { ...newDoc(filename.replace(/\.[^.]+$/, "")), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: autoGroup(r.nodes) };
 }
 
 export async function openAsNew(doc: Doc) {
