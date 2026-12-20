@@ -23,6 +23,8 @@ type Drag =
 let drag: Drag = null;
 let base: Doc | null = null;
 let moved = false;
+/** The selection a copy was dragged out of, to restore if the drag never happens. */
+let copiedFrom: string[] | null = null;
 
 /** Scope-space bounds of the selection's sources (copy 0), for the frame. */
 export function selectionFrame(doc: Doc, ids: string[], scope = useDocStore.getState().scope): Box | null {
@@ -110,9 +112,13 @@ export const selectTool: Tool = {
           return;
         }
       } else if (!ds.selection.includes(hit)) ds.select([hit]);
+      // Option, or the puck's outer ring: drag a copy out, leaving the original where it is.
+      copiedFrom = e.alt ? useDocStore.getState().selection : null;
       if (e.alt) ds.duplicateSelection(0);
       drag = { kind: "move", start: e.p };
       ds.beginGesture();
+      // The copy and its move are one undo step; a tap that never moves makes no copy at all.
+      if (e.alt) ds.foldLastIntoGesture();
       base = useDocStore.getState().doc;
       return;
     }
@@ -184,9 +190,15 @@ export const selectTool: Tool = {
         ds.select(ui.multi || e.shift ? [...new Set([...ds.selection, ...hits])] : hits);
       } else if (!moved && !ui.multi) ds.select([]);
     } else if (drag) {
-      if (moved) ds.endGesture();
-      else ds.cancelGesture();
+      // A copy that was never really dragged anywhere would sit exactly on its original: drop it.
+      const stray = !!copiedFrom && drag.kind === "move" && Math.hypot(e.p.x - drag.start.x, e.p.y - drag.start.y) * e.k < 4;
+      if (moved && !stray) ds.endGesture();
+      else {
+        ds.cancelGesture();
+        if (copiedFrom) ds.select(copiedFrom);
+      }
     }
+    copiedFrom = null;
     drag = null;
     base = null;
   },

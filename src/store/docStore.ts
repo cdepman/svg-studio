@@ -66,6 +66,8 @@ export interface DocStore {
    */
   commit(fn: (doc: Doc) => Doc, run?: string): void;
   beginGesture(): void;
+  /** Make the step just committed part of the gesture now starting, so both undo together. */
+  foldLastIntoGesture(): void;
   preview(fn: (doc: Doc) => Doc): void;
   endGesture(): void;
   cancelGesture(): void;
@@ -155,6 +157,11 @@ export const useDocStore = create<DocStore>((set, get) => {
     },
     beginGesture() {
       set({ gestureBase: get().doc });
+    },
+    foldLastIntoGesture() {
+      const s = get();
+      if (!s.gestureBase || !s.past.length) return;
+      set({ gestureBase: s.past[s.past.length - 1], past: s.past.slice(0, -1) });
     },
     preview(fn) {
       const s = get();

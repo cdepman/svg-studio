@@ -71,6 +71,8 @@ export interface UiStore {
   multi: boolean;
   /** A finger is holding the modifier puck: acts like Shift while held. */
   modHeld: boolean;
+  /** The puck's outer ring is held: Option/Alt (drag out a copy, break a handle). */
+  altHeld: boolean;
   playing: boolean;
   layersOpen: boolean;
   inspectorOpen: boolean;
@@ -92,6 +94,7 @@ export interface UiStore {
   setSettings(p: Partial<Settings>): void;
   setMulti(v: boolean): void;
   setModHeld(v: boolean): void;
+  setAltHeld(v: boolean): void;
   setPlaying(v: boolean): void;
   togglePanel(p: "layersOpen" | "inspectorOpen" | "galleryOpen", v?: boolean): void;
   setAnchor(a: AnchorRef | null): void;
@@ -110,6 +113,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   settings: loadSettings(),
   multi: false,
   modHeld: false,
+  altHeld: false,
   playing: true,
   layersOpen: typeof window !== "undefined" ? window.innerWidth > 1300 : true,
   inspectorOpen: true,
@@ -141,6 +145,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   setModHeld(modHeld) {
     set({ modHeld });
+  },
+  setAltHeld(altHeld) {
+    set({ altHeld });
   },
   setPlaying(playing) {
     set({ playing });

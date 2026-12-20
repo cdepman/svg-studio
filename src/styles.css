@@ -606,6 +606,22 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
 }
 .mod-puck.latched { color: var(--accent); border-color: var(--accent); }
 .mod-puck.held { color: #fff; background: var(--sel); border-color: #fff8; transform: scale(1.08); }
+.mod-puck.alt { color: #fff; background: #c9772b; border-color: #fff8; }
+.mod-puck-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1.5px dashed #ffffff55;
+  background: #ffffff0d;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.mod-puck-ring b { margin-top: 7px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #ffffffb0; }
+.mod-puck.alt .mod-puck-ring { border-style: solid; border-color: #f0a35c; background: #c9772b33; }
+.mod-puck.alt .mod-puck-ring b { color: #fff; }
 .mod-puck.moving { opacity: 0.85; transform: scale(1.12); transition: none; }
 .mod-puck-lock {
   position: absolute;

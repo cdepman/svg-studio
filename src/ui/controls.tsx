@@ -52,7 +52,9 @@ export function DocSlider({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Only ever close a step this slider opened: a drag on the canvas may be in progress.
     const end = () => {
+      if (!dragging.current) return;
       dragging.current = false;
       useDocStore.getState().endGesture();
     };
@@ -125,12 +127,18 @@ export function DocSlider({
 
 export function DocColor({ value, apply, title }: { value: string; apply: (doc: Doc, c: string) => Doc; title?: string }) {
   const ref = useRef<HTMLInputElement>(null);
+  const active = useRef(false);
   // One visit to the color picker is one undo step. React's onChange fires on every tick of the
   // picker, so the real "picker closed" event has to be listened for directly.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const done = () => useDocStore.getState().endGesture();
+    // Only ever close a step this picker opened: a drag on the canvas may be in progress.
+    const done = () => {
+      if (!active.current) return;
+      active.current = false;
+      useDocStore.getState().endGesture();
+    };
     el.addEventListener("change", done);
     el.addEventListener("blur", done);
     return () => {
@@ -150,6 +158,7 @@ export function DocColor({ value, apply, title }: { value: string; apply: (doc: 
         const ds = useDocStore.getState();
         // Undo may have closed the step while the picker is still open: start a new one.
         if (!ds.gestureBase) ds.beginGesture();
+        active.current = true;
         const c = (e.target as HTMLInputElement).value;
         ds.live((d) => apply(d, c));
       }}

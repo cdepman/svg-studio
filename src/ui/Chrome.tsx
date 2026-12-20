@@ -138,7 +138,7 @@ function SelectionActions() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const ds = useDocStore.getState();
-  if (!sel.length) return <span className="ctx-hint">Tap a shape to select it. Hold the ⇧ puck and tap to select several, or drag on empty canvas.</span>;
+  if (!sel.length) return <span className="ctx-hint">Tap a shape to select it. Hold the ⇧ puck and tap to select several. Hold the puck, slide outward, and drag a shape to pull out a copy.</span>;
   const nodes = scopeChildren(doc, scope);
   const items = sel.map((id) => findNode(nodes, id)).filter(Boolean);
   const one = items.length === 1 ? items[0]! : null;
