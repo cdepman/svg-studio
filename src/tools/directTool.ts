@@ -72,7 +72,7 @@ function liveAnchors(doc: Doc): AnchorRef[] {
 export function nudgeAnchors(dx: number, dy: number) {
   const ds = useDocStore.getState();
   const refs = liveAnchors(ds.doc);
-  if (refs.length) ds.commit((d) => moveAnchors(d, refs, { x: dx, y: dy }));
+  if (refs.length) ds.commit((d) => moveAnchors(d, refs, { x: dx, y: dy }), "nudge-points");
 }
 
 function smoothOrCorner(doc: Doc, a: AnchorRef, toCorner: boolean): Doc {

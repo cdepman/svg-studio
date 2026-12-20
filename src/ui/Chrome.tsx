@@ -55,7 +55,7 @@ export function TopBar() {
     <header className="topbar">
       <IconButton icon={<Icon.grid />} title="Gallery" onClick={() => ui.togglePanel("galleryOpen", true)} />
       <IconButton icon={<Icon.layers />} title="Layers" active={layersOpen} onClick={() => ui.togglePanel("layersOpen")} />
-      <input className="doc-name" value={name} onChange={(e) => ds.commit((d) => ({ ...d, name: e.target.value }))} aria-label="Document name" />
+      <input className="doc-name" value={name} onChange={(e) => ds.commit((d) => ({ ...d, name: e.target.value }), "rename")} aria-label="Document name" />
       <div className="spacer" />
       {updateReady && (
         <button className="text-btn" title="A new version is ready. Your work is saved first." onClick={() => void applyUpdate()}>

@@ -353,7 +353,7 @@ function DocumentSection() {
     <Section title="Document">
       <label className="field">
         <span>Name</span>
-        <input value={doc.name} onChange={(e) => useDocStore.getState().commit((d) => ({ ...d, name: e.target.value }))} />
+        <input value={doc.name} onChange={(e) => useDocStore.getState().commit((d) => ({ ...d, name: e.target.value }), "rename")} />
       </label>
       <DocSlider label="Width" value={doc.width} min={200} max={6000} step={10} apply={(d, v) => ({ ...d, width: Math.round(v) })} format={(v) => String(Math.round(v))} />
       <DocSlider label="Height" value={doc.height} min={200} max={6000} step={10} apply={(d, v) => ({ ...d, height: Math.round(v) })} format={(v) => String(Math.round(v))} />

@@ -115,7 +115,7 @@ function useShortcuts() {
         const step = e.shiftKey ? 10 : 1;
         const dx = k === "arrowleft" ? -step : k === "arrowright" ? step : 0;
         const dy = k === "arrowup" ? -step : k === "arrowdown" ? step : 0;
-        ds.transformSelection(translate(dx, dy));
+        ds.transformSelection(translate(dx, dy), "nudge");
       }
       void scale;
       void rotate;

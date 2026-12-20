@@ -46,18 +46,40 @@ export function DocSlider({
     if (ref.current && !dragging.current) ref.current.value = String(value);
   }, [value]);
 
-  const begin = () => {
-    if (!dragging.current) {
-      dragging.current = true;
-      useDocStore.getState().beginGesture();
-    }
-  };
-  const end = () => {
-    if (dragging.current) {
+  // One drag of the slider is one undo step. React's onChange fires on every tick, so the real
+  // "let go" events are listened for directly. Holding an arrow key is one step too.
+  const keyHeld = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const end = () => {
       dragging.current = false;
       useDocStore.getState().endGesture();
-    }
-  };
+    };
+    const onChange = () => {
+      if (!keyHeld.current) end();
+    };
+    const onKeyDown = () => (keyHeld.current = true);
+    const onKeyUp = () => {
+      keyHeld.current = false;
+      end();
+    };
+    el.addEventListener("change", onChange);
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    el.addEventListener("keydown", onKeyDown);
+    el.addEventListener("keyup", onKeyUp);
+    el.addEventListener("blur", onKeyUp);
+    return () => {
+      el.removeEventListener("change", onChange);
+      el.removeEventListener("pointerup", end);
+      el.removeEventListener("pointercancel", end);
+      el.removeEventListener("keydown", onKeyDown);
+      el.removeEventListener("keyup", onKeyUp);
+      el.removeEventListener("blur", onKeyUp);
+      if (dragging.current) end();
+    };
+  }, []);
   const [text, setText] = useState<string | null>(null);
   const shown = format ? format(value) : String(Math.round(value * 100) / 100);
   return (
@@ -70,16 +92,14 @@ export function DocSlider({
         max={max}
         step={step}
         defaultValue={value}
-        onPointerDown={begin}
         onInput={(e) => {
-          begin();
+          const ds = useDocStore.getState();
+          dragging.current = true;
+          // Undo may have closed the step mid-drag: start a new one.
+          if (!ds.gestureBase) ds.beginGesture();
           const v = Number((e.target as HTMLInputElement).value);
-          useDocStore.getState().live((d) => apply(d, v));
+          ds.live((d) => apply(d, v));
         }}
-        onPointerUp={end}
-        onPointerCancel={end}
-        onChange={end}
-        onBlur={end}
       />
       <input
         className="slider-num"

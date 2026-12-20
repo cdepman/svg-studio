@@ -37,6 +37,12 @@ import { uid } from "../model/ids";
 import { transformNodes } from "./sceneOps";
 
 const HISTORY_CAP = 150;
+/** Repeats of the same named change closer together than this count as one undo step. */
+const RUN_GAP_MS = 900;
+let lastRun: string | null = null;
+let lastRunAt = 0;
+/** The document the last named change produced; anything else touching the doc ends the run. */
+let lastRunDoc: Doc | null = null;
 
 export interface DocStore {
   docId: string;
@@ -54,7 +60,11 @@ export interface DocStore {
   newDocument(): void;
 
   // --- core mutation
-  commit(fn: (doc: Doc) => Doc): void;
+  /**
+   * Apply a change as one undo step. With a `run` name, quick repeats of the same kind of change
+   * (holding an arrow key, typing a name) join the step before them instead of each adding one.
+   */
+  commit(fn: (doc: Doc) => Doc, run?: string): void;
   beginGesture(): void;
   preview(fn: (doc: Doc) => Doc): void;
   endGesture(): void;
@@ -80,7 +90,7 @@ export interface DocStore {
   ungroupSelection(): void;
   zOrder(dir: ZMove): void;
   move(id: string, parentId: string | null, index: number): void;
-  transformSelection(m: Mat): void;
+  transformSelection(m: Mat, run?: string): void;
 
   addModifier(id: string, kind: ModifierKind): void;
   updateModifier(id: string, modId: string, patch: Partial<Modifier>): void;
@@ -130,11 +140,18 @@ export const useDocStore = create<DocStore>((set, get) => {
       get().load(uid("d"), newDoc());
     },
 
-    commit(fn) {
+    commit(fn, run) {
       const s = get();
       const next = fn(s.doc);
       if (next === s.doc) return;
-      set({ doc: next, past: [...s.past, s.doc].slice(-HISTORY_CAP), future: [], revision: s.revision + 1 });
+      const now = Date.now();
+      // Same kind of change again, straight after the last one: extend that step.
+      const joins = !!run && run === lastRun && s.doc === lastRunDoc && now - lastRunAt < RUN_GAP_MS && s.past.length > 0;
+      lastRun = run ?? null;
+      lastRunAt = now;
+      lastRunDoc = next;
+      if (joins) set({ doc: next, future: [], revision: s.revision + 1 });
+      else set({ doc: next, past: [...s.past, s.doc].slice(-HISTORY_CAP), future: [], revision: s.revision + 1 });
     },
     beginGesture() {
       set({ gestureBase: get().doc });
@@ -249,9 +266,9 @@ export const useDocStore = create<DocStore>((set, get) => {
     move(id, parentId, index) {
       edit((nodes) => moveNode(nodes, id, parentId, index));
     },
-    transformSelection(m) {
+    transformSelection(m, run) {
       const s = get();
-      get().commit((d) => transformNodes(d, s.scope, s.selection, m));
+      get().commit((d) => transformNodes(d, s.scope, s.selection, m), run);
     },
 
     addModifier(id, kind) {
