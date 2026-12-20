@@ -79,7 +79,7 @@ export function GithubSyncPanel({ onClose, onSynced }: { onClose: () => void; on
         </button>
       </div>
       <p className="sync-help">
-        Designs sync to the repo's <code>studio/</code> folder and your monad library to <code>monads/</code>, as SVGs that open in any app and reopen here fully editable. The Archive tab reads <code>archive/</code>. Use a{" "}
+        A design goes to GitHub when you press Save in its top bar, so drafts stay on this device. After that, Sync now keeps it up to date and brings in changes from your other devices. Designs live in the repo's <code>studio/</code> folder and your monad library to <code>monads/</code>, as SVGs that open in any app and reopen here fully editable. The Archive tab reads <code>archive/</code>. Use a{" "}
         <a href={TOKEN_URL} target="_blank" rel="noreferrer">
           fine-grained token
         </a>{" "}

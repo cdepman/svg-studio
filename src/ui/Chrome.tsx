@@ -8,6 +8,7 @@ import { useLibraryStore } from "../store/libraryStore";
 import { exportPngFile, exportRrsFile, exportSvgFile, monadsFromSvgFile, openDocumentFile, placeSvgFile } from "./fileActions";
 import { finishPen, penUndo } from "../tools/penTool";
 import { applyUpdate } from "../io/appUpdate";
+import { SaveToGithub } from "./SaveToGithub";
 import { useOverlay } from "../tools/types";
 import { deleteAnchor, toggleSmoothSelected } from "../tools/directTool";
 import { findNode, scopeChildren } from "../model/tree";
@@ -85,6 +86,7 @@ export function TopBar() {
           { label: "Project file (.rrs)", hint: "Back up or move this document", run: exportRrsFile },
         ]}
       />
+      <SaveToGithub />
       <IconButton icon={<Icon.sliders />} title="Inspector" active={inspectorOpen} onClick={() => ui.togglePanel("inspectorOpen")} />
     </header>
   );

@@ -2,7 +2,9 @@
 //
 // Each design is one studio SVG (see studioSvg.ts) in `<folder>/`. A sync:
 //   1. pulls files that changed on GitHub since the last sync,
-//   2. pushes every local document edited since the last sync, as one commit.
+//   2. pushes every design already on GitHub that was edited since, as one commit.
+// A design gets onto GitHub in the first place only through "Save to GitHub"
+// (saveDesign below), so drafts stay on this device until they are worth keeping.
 // If a design changed in both places, the GitHub version comes in as a copy
 // and the local one is pushed, so nothing is lost. Deleting a design here does
 // not delete it on GitHub; the repo is the archive.
@@ -195,11 +197,18 @@ export interface Collection<P> {
   /** Store a downloaded record as a new copy (used when both sides changed). */
   saveCopy(payload: P): Promise<void>;
   newId(): string;
+  /** Whether a record that has never been on GitHub should be uploaded. Left out: always. */
+  uploadsNew?(id: string): boolean;
 }
 
-export const docCollection = (folder: string): Collection<Doc> => ({
+/**
+ * Designs. Ones already on GitHub are kept up to date; a design that isn't there yet is
+ * uploaded only when it is named in `adding` ("all" uploads every one).
+ */
+export const docCollection = (folder: string, adding: ReadonlySet<string> | "all" = new Set()): Collection<Doc> => ({
   folder,
   noun: "design",
+  uploadsNew: (id) => adding === "all" || adding.has(id),
   list: listDocs,
   async toFile(id) {
     const doc = await loadDoc(id);
@@ -298,6 +307,7 @@ async function pullAndPlan<P>(
   const uploads: Upload[] = [];
   for (const meta of metas.values()) {
     let path = pathOf.get(meta.id);
+    if (!path && col.uploadsNew && !col.uploadsNew(meta.id)) continue; // a draft: stays on this device
     const s = path ? state[path] : undefined;
     if (path && s && meta.updatedAt <= s.syncedAt && remote.has(path)) continue;
     const content = await col.toFile(meta.id);
@@ -347,4 +357,19 @@ export async function sync(c: GithubConfig, onProgress: (msg: string) => void = 
   for (const p of plans) saveState(p.key, p.state);
   localStorage.setItem(stateKey(c) + ":at", String(Date.now()));
   return result;
+}
+
+/** Put one design on GitHub (and bring everything already there up to date in the same commit). */
+export function saveDesign(c: GithubConfig, docId: string, onProgress: (msg: string) => void = () => {}): Promise<SyncResult> {
+  return sync(c, onProgress, [docCollection(c.folder, new Set([docId])), libraryCollection]);
+}
+
+/** Ids of the designs on this device that are on GitHub. */
+export function designsOnGithub(c: GithubConfig): Set<string> {
+  return new Set(Object.values(loadState(c)).map((s) => s.docId));
+}
+
+/** A name still worth asking about before it becomes a file name. */
+export function needsName(name: string): boolean {
+  return !name.trim() || /^untitled(\s*\d+)?$/i.test(name.trim());
 }

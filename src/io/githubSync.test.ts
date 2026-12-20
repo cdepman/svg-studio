@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { gitBlobSha, sync, type GithubConfig } from "./githubSync";
+import { designsOnGithub, docCollection, gitBlobSha, libraryCollection, needsName, saveDesign, sync, type GithubConfig } from "./githubSync";
 import { deleteDoc, deleteLibraryItem, listDocs, listLibrary, loadDoc, putLibraryItem, saveDoc } from "./persist";
 import { itemFromMonad, libraryItemSvg } from "./library";
 import { studioSvg } from "./studioSvg";
@@ -66,6 +66,8 @@ class FakeGithub {
 }
 
 const cfg: GithubConfig = { token: "t", repo: "me/designs", branch: "main", folder: "studio" };
+/** Sync with every design on the device allowed up, as when each was saved to GitHub. */
+const syncAll = () => sync(cfg, undefined, [docCollection("studio", "all"), libraryCollection]);
 let gh: FakeGithub;
 
 beforeEach(async () => {
@@ -87,44 +89,66 @@ describe("GitHub sync", () => {
   it("pushes local designs once, then has nothing to do", async () => {
     await saveDoc("d1", newDoc("Sunflower"), "");
     await saveDoc("d2", newDoc("Mandala 2"), "");
-    const r = await sync(cfg);
+    const r = await syncAll();
     expect(r.pushed).toBe(2);
     expect(Object.keys(gh.files()).sort()).toEqual(["studio/mandala-2.svg", "studio/sunflower.svg"]);
-    const again = await sync(cfg);
+    const again = await syncAll();
     expect(again).toMatchObject({ pushed: 0, pulled: 0, conflicts: 0 });
+  });
+
+  it("leaves drafts on the device until they are saved to GitHub", async () => {
+    await saveDoc("d1", newDoc("Keeper"), "");
+    await saveDoc("d2", newDoc("Untitled"), "");
+    expect((await sync(cfg)).pushed).toBe(0);
+    expect(Object.keys(gh.files())).toEqual([]);
+
+    expect((await saveDesign(cfg, "d1")).pushed).toBe(1);
+    expect(Object.keys(gh.files())).toEqual(["studio/keeper.svg"]);
+    expect([...designsOnGithub(cfg)]).toEqual(["d1"]);
+
+    // From then on a plain sync keeps the saved design up to date, and still skips the draft.
+    await saveDoc("d1", { ...newDoc("Keeper"), width: 999 }, "");
+    await saveDoc("d2", { ...newDoc("Untitled"), width: 5 }, "");
+    expect((await sync(cfg)).pushed).toBe(1);
+    expect(Object.keys(gh.files())).toEqual(["studio/keeper.svg"]);
+  });
+
+  it("asks for a name only when there isn't a real one", () => {
+    expect(["", "  ", "Untitled", "untitled 3"].map(needsName)).toEqual([true, true, true, true]);
+    expect(["Sunflower", "Untitled-125", "Untitled dream"].map(needsName)).toEqual([false, false, false]);
   });
 
   it("pushes edits to the same file", async () => {
     await saveDoc("d1", newDoc("Sunflower"), "");
-    await sync(cfg);
+    await syncAll();
     await tick();
     await saveDoc("d1", { ...newDoc("Sunflower"), width: 1234 }, "");
-    const r = await sync(cfg);
+    const r = await syncAll();
     expect(r.pushed).toBe(1);
     expect(gh.files()["studio/sunflower.svg"]).toContain("1234");
   });
 
   it("pulls designs made or changed on another device", async () => {
     await saveDoc("d1", newDoc("Sunflower"), "");
-    await sync(cfg);
+    await syncAll();
     await gh.put("studio/sunflower.svg", studioSvg({ ...newDoc("Sunflower"), width: 777 }, "d1"));
     await gh.put("studio/from-desktop.svg", studioSvg(newDoc("From desktop"), "dX"));
     await gh.put("studio/notes.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>');
-    const r = await sync(cfg);
+    const r = await syncAll();
     expect(r).toMatchObject({ pulled: 2, pushed: 0, conflicts: 0 });
     expect(r.updatedIds).toEqual(["d1"]);
     expect((await loadDoc("d1"))!.width).toBe(777);
     expect((await loadDoc("dX"))!.name).toBe("From desktop");
-    expect((await sync(cfg)).pushed).toBe(0);
+    expect((await syncAll()).pushed).toBe(0);
   });
 
   it("keeps both versions when a design changed in both places", async () => {
     await saveDoc("d1", newDoc("Sunflower"), "");
-    await sync(cfg);
+    await syncAll();
     await tick();
     await saveDoc("d1", { ...newDoc("Sunflower"), width: 111 }, "");
     await gh.put("studio/sunflower.svg", studioSvg({ ...newDoc("Sunflower"), width: 222 }, "d1"));
-    const r = await sync(cfg);
+    const r = await syncAll();
     expect(r).toMatchObject({ conflicts: 1, pulled: 0 });
     const docs = await listDocs();
     expect(docs.map((d) => d.name).sort()).toEqual(["Sunflower", "Sunflower (from GitHub)"]);
@@ -137,12 +161,12 @@ describe("GitHub sync", () => {
     const doc = newDoc("Garden");
     const m = { id: "mo1", name: "Petal", createdAt: 1, children: [] };
     await putLibraryItem({ ...itemFromMonad({ ...doc, monads: [m] }, m), id: "lib1", tags: ["flowers"] });
-    expect((await sync(cfg)).pushed).toBe(1);
+    expect((await syncAll()).pushed).toBe(1);
     expect(Object.keys(gh.files())).toEqual(["monads/petal.svg"]);
     // A monad added on another device comes down.
     const other = { ...itemFromMonad({ ...doc, monads: [m] }, m), id: "lib2", name: "Leaf" };
     await gh.put("monads/leaf.svg", libraryItemSvg(other));
-    const r = await sync(cfg);
+    const r = await syncAll();
     expect(r).toMatchObject({ pulled: 1, pushed: 0 });
     expect((await listLibrary()).map((i) => i.name).sort()).toEqual(["Leaf", "Petal"]);
   });
