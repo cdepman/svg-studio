@@ -1,5 +1,6 @@
 // Shape tool: drag out an ellipse, rectangle, star or polygon. Drag starts at
-// the shape's center, which suits radial work.
+// the shape's center, which suits radial work. Hold Shift (or the on-screen
+// puck) for a perfect square or circle.
 import type { Pt, Subpath } from "../model/types";
 import { useDocStore } from "../store/docStore";
 import { useUiStore } from "../store/uiStore";
@@ -9,10 +10,14 @@ import { useOverlay, type Tool } from "./types";
 
 let start: Pt | null = null;
 
-export function shapeFor(a: Pt, b: Pt): Subpath {
+/** Shift, or a finger on the modifier puck, keeps the shape's width and height equal. */
+const constrained = (shift: boolean) => shift || useUiStore.getState().modHeld;
+
+export function shapeFor(a: Pt, b: Pt, constrain = false): Subpath {
   const s = useUiStore.getState().settings;
-  const rx = Math.abs(b.x - a.x);
-  const ry = Math.abs(b.y - a.y);
+  let rx = Math.abs(b.x - a.x);
+  let ry = Math.abs(b.y - a.y);
+  if (constrain) rx = ry = Math.max(rx, ry);
   switch (s.shapeKind) {
     case "rect":
       return rectPath(a.x - rx, a.y - ry, rx * 2, ry * 2);
@@ -31,7 +36,7 @@ export const shapeTool: Tool = {
   },
   move(e) {
     if (!start) return;
-    useOverlay.getState().set({ shape: shapeFor(start, e.p) });
+    useOverlay.getState().set({ shape: shapeFor(start, e.p, constrained(e.shift)) });
   },
   up(e) {
     if (!start) return;
@@ -41,7 +46,7 @@ export const shapeTool: Tool = {
     if (Math.hypot(e.p.x - a.x, e.p.y - a.y) * e.k < 6) return;
     const s = useUiStore.getState().settings;
     const kind = s.shapeKind;
-    useDocStore.getState().addNodes([newPath([shapeFor(a, e.p)], defaultStyle(s.fill), kind[0].toUpperCase() + kind.slice(1))]);
+    useDocStore.getState().addNodes([newPath([shapeFor(a, e.p, constrained(e.shift))], defaultStyle(s.fill), kind[0].toUpperCase() + kind.slice(1))]);
   },
   cancel() {
     start = null;

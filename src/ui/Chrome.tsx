@@ -236,7 +236,7 @@ export function ContextBar() {
             ]}
           />
           {(s.shapeKind === "star" || s.shapeKind === "polygon") && <Slider label="Points" value={s.starPoints} min={3} max={24} onChange={(v) => ui.setSettings({ starPoints: v })} />}
-          <span className="ctx-hint">Drag from the center outward.</span>
+          <span className="ctx-hint">{s.shapeKind === "rect" || s.shapeKind === "ellipse" ? `Drag from the center outward. Hold Shift or the ⇧ puck for a perfect ${s.shapeKind === "rect" ? "square" : "circle"}.` : "Drag from the center outward."}</span>
         </>
       )}
       {tool === "direct" && (
