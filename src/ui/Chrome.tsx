@@ -42,7 +42,7 @@ function Menu({ label, icon, items }: { label: string; icon: JSX.Element; items:
 
 export function TopBar() {
   const name = useDocStore((s) => s.doc.name);
-  const canUndo = useDocStore((s) => s.past.length > 0);
+  const canUndo = useDocStore((s) => s.past.length > 0 || (!!s.gestureBase && s.gestureBase !== s.doc));
   const canRedo = useDocStore((s) => s.future.length > 0);
   const playing = useUiStore((s) => s.playing);
   const updateReady = useUiStore((s) => s.updateReady);

@@ -163,6 +163,8 @@ export const useDocStore = create<DocStore>((set, get) => {
       } else get().commit(fn);
     },
     undo() {
+      // A step still in progress (a color picker left open, say) is finished first, so it can be undone.
+      if (get().gestureBase) get().endGesture();
       const s = get();
       if (!s.past.length) return;
       const prev = s.past[s.past.length - 1];

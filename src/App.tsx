@@ -54,7 +54,11 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable]")) return;
+      // Typing in a text box keeps all its keys. Sliders, color wells and checkboxes only need their own.
+      // Their own keys (arrows on a slider, space on a checkbox) stay theirs; Cmd shortcuts like undo still work.
+      const field = t.closest("input, textarea, [contenteditable]");
+      const plainControl = field instanceof HTMLInputElement && /^(color|range|checkbox|radio|button)$/.test(field.type);
+      if (field && !(plainControl && (e.metaKey || e.ctrlKey))) return;
       const ds = useDocStore.getState();
       const ui = useUiStore.getState();
       const mod = e.metaKey || e.ctrlKey;
