@@ -113,6 +113,7 @@ for (const f of files) {
     const r = b === 0 ? one : native(b);
 
     let keep = false;
+    let photosDropped = false;
     let diff: number | null = null;
     let why = typeof r === "string" ? r : "";
     if (typeof r !== "string") {
@@ -125,6 +126,17 @@ for (const f of files) {
       else if (canCompare) {
         diff = difference(candidate, flat);
         keep = diff !== null && diff <= CLOSE_ENOUGH;
+        if (!keep && r.unsupported.image) {
+          // Photos placed for tracing are left out of a design. Check the drawing against the picture without them.
+          const bare = join(tmp, "flat-no-photos.svg");
+          writeFileSync(bare, readFileSync(flat, "utf8").replace(/<image\b[^>]*>(\s*<\/image>)?/g, ""));
+          const d2 = difference(candidate, bare);
+          if (d2 !== null && d2 <= CLOSE_ENOUGH) {
+            keep = true;
+            diff = d2;
+            photosDropped = true;
+          } else if (d2 !== null && (diff === null || d2 < diff)) diff = d2;
+        }
         if (!keep) why = `${diff === null ? "could not be drawn for checking" : `differs from the picture by ${(diff * 100).toFixed(1)}%`}${notes.length ? ` (has ${notes.join(", ")})` : ""}`;
       } else {
         keep = notes.length === 0;
@@ -134,8 +146,8 @@ for (const f of files) {
         writeFileSync(out, readFileSync(candidate));
         designs++;
         const live = liveRepeats(r.nodes);
-        report.push({ file: label, out: relative(outRoot, out), kind: "design", repeats: live, difference: diff });
-        console.log(`✓ ${label}: design${live ? `, ${live} live repeat${live === 1 ? "" : "s"}` : ""}`);
+        report.push({ file: label, out: relative(outRoot, out), kind: "design", repeats: live, difference: diff, ...(photosDropped ? { why: "placed photos left out" } : {}) });
+        console.log(`✓ ${label}: design${live ? `, ${live} live repeat${live === 1 ? "" : "s"}` : ""}${photosDropped ? ", placed photos left out" : ""}`);
         continue;
       }
     }

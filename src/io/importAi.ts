@@ -398,6 +398,7 @@ export function importAiData(data: Uint8Array, opts: AiImportOptions = {}): AiIm
   // the copy at the start: the art turned back by however many steps it sits
   // from there. `step` arrives after the repeat itself and is smaller than a
   // full turn / count when the ring has copies removed.
+  let inCompoundGroups = 0;
   let lastRadial: { target: SceneNode; mod: RadialModifier; p: Record<string, number>; base: Mat } | null = null;
   const placeRadial = (step: number) => {
     if (!lastRadial) return;
@@ -807,6 +808,11 @@ export function importAiData(data: Uint8Array, opts: AiImportOptions = {}): AiIm
         gradName = null;
         break;
       case "u": {
+        // A group inside a compound path is only bookkeeping: its pieces are still the compound's pieces.
+        if (stack[stack.length - 1].kind === "compound") {
+          inCompoundGroups++;
+          break;
+        }
         const f: Frame = { kind: "group", node: group("Group"), clip: [] };
         f.node.visible = !g.hidden;
         stack.push(f);
@@ -821,6 +827,10 @@ export function importAiData(data: Uint8Array, opts: AiImportOptions = {}): AiIm
         break;
       }
       case "U":
+        if (inCompoundGroups > 0 && stack[stack.length - 1].kind === "compound") {
+          inCompoundGroups--;
+          break;
+        }
         closeContainer("group");
         break;
       case "Q":
