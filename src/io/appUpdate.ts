@@ -23,11 +23,37 @@ export function initAppUpdates() {
   });
 }
 
+/** Resolves true once `p` settles, or false after `ms` if it hasn't. */
+function settledWithin(p: Promise<unknown>, ms: number): Promise<boolean> {
+  return Promise.race([p.then(() => true, () => true), new Promise<boolean>((r) => setTimeout(() => r(false), ms))]);
+}
+
 /** Keep the work, then reload into the new version. */
 export async function applyUpdate() {
-  if (!updateSW || applying) return;
+  if (applying) return;
   applying = true;
-  if (penInProgress()) finishPen(false);
-  await saveCurrent();
-  await updateSW(true);
+  const ui = useUiStore.getState();
+  ui.showToast("Updating…");
+  try {
+    if (penInProgress()) finishPen(false);
+    // Saving a very large design can take a while; don't let it hold the update hostage.
+    await settledWithin(saveCurrent(), 8000);
+    // The usual path: tell the waiting version to take over, which reloads the page.
+    if (updateSW) void updateSW(true).catch(() => {});
+    await new Promise((r) => setTimeout(r, 2500));
+    // Still here, so that didn't take (the waiting version can go missing, or another tab holds the old one).
+    // Ask again directly, then reload regardless: a reload is what picks the new version up.
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg?.waiting) {
+      const taken = new Promise<void>((r) => navigator.serviceWorker.addEventListener("controllerchange", () => r(), { once: true }));
+      reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      await settledWithin(taken, 3000);
+    } else if (reg) {
+      await settledWithin(reg.update(), 5000);
+    }
+    window.location.reload();
+  } finally {
+    // If the reload was blocked for any reason, let the button work again.
+    setTimeout(() => (applying = false), 4000);
+  }
 }
