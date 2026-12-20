@@ -6,11 +6,9 @@ import { importSvgText, sanitizeSvgText } from "./importSvg";
 import { uid } from "../model/ids";
 import { walk } from "../model/tree";
 
-export const RRS_KIND = "radial-repeat-studio";
+import { RRS_KIND, serializeDoc } from "./studioFormat";
 
-export function serializeDoc(doc: Doc): string {
-  return JSON.stringify({ kind: RRS_KIND, schemaVersion: 2, doc });
-}
+export { RRS_KIND, serializeDoc };
 
 /** Raw markup is the one place stored HTML reaches the DOM; re-sanitize it on every load. */
 export function resanitize(doc: Doc): Doc {

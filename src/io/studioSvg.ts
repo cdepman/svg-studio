@@ -4,37 +4,29 @@
 // design exactly as it was, instead of importing flattened shapes.
 import type { Doc } from "../model/types";
 import { exportSvg } from "./exportSvg";
-import { parseRrs, serializeDoc } from "./rrsFile";
+import { parseRrs } from "./rrsFile";
+import { STUDIO_NS, embedDoc, embedJson } from "./studioFormat";
 
-export const STUDIO_NS = "https://github.com/cdepman/svg-studio/ns/1";
+export { STUDIO_NS, embedJson, embedDoc };
 
-/** Wrap text in CDATA, splitting any "]]>" so the section can't end early. */
-function cdata(text: string): string {
-  return `<![CDATA[${text.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
-}
-
-/** Tuck JSON into an SVG's <metadata> as <rrs:{tag}>. */
-export function embedJson(svg: string, tag: string, json: string, id?: string): string {
-  const idAttr = id ? ` id="${id.replace(/[^\w-]/g, "")}"` : "";
-  const meta = `<metadata><rrs:${tag} xmlns:rrs="${STUDIO_NS}"${idAttr}>${cdata(json)}</rrs:${tag}></metadata>`;
-  const open = /<svg\b[^>]*>/.exec(svg);
-  if (!open) throw new Error("Not an SVG.");
-  const at = open.index + open[0].length;
-  return svg.slice(0, at) + meta + svg.slice(at);
-}
-
-/** Read back JSON stored with embedJson. */
+/**
+ * Read back JSON stored with embedJson. Done on the text itself, not with an XML
+ * parser: big designs run to tens of megabytes, more than parsers allow in one piece.
+ */
 export function extractJson(text: string, tag: string): { json: string; id: string | null } | null {
   if (!text.includes(STUDIO_NS)) return null;
-  const xml = new DOMParser().parseFromString(text, "image/svg+xml");
-  const el = xml.getElementsByTagNameNS(STUDIO_NS, tag)[0];
-  if (!el?.textContent) return null;
-  return { json: el.textContent, id: el.getAttribute("id") };
-}
-
-/** Add the editable document to an exported SVG string. */
-export function embedDoc(svg: string, doc: Doc, id?: string): string {
-  return embedJson(svg, "document", serializeDoc(doc), id);
+  const open = new RegExp(`<rrs:${tag}\\b[^>]*>`).exec(text);
+  if (!open) return null;
+  const from = open.index + open[0].length;
+  const to = text.indexOf(`</rrs:${tag}>`, from);
+  if (to < 0) return null;
+  const body = text.slice(from, to);
+  // Either CDATA sections (what we write) or escaped text (if another tool rewrote the file).
+  const json = body.includes("<![CDATA[")
+    ? body.split("<![CDATA[").slice(1).map((part) => part.slice(0, part.lastIndexOf("]]>"))).join("")
+    : body.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  if (!json.trim()) return null;
+  return { json, id: /\bid="([^"]*)"/.exec(open[0])?.[1] ?? null };
 }
 
 /** The file a design is saved as: a still drawing plus the editable document. */

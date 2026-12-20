@@ -25,14 +25,16 @@ Turn on **Finger draws** in the Pencil tool's bar to draw without a Pencil.
 
 ## Bringing in Illustrator files
 
-Modern `.ai` files contain a PDF, which converts cleanly to SVG. On a Mac:
+The app opens `.ai` files directly (Import > Open as new document, Place artwork, or Artwork to monads). It reads Illustrator's own data inside the file, so layers and groups arrive as they were, and radial, mirror and grid repeats stay live. Placed photos, text and a few Illustrator-only effects are left out.
+
+To convert a whole folder on a Mac:
 
 ```sh
-brew install poppler
+brew install poppler librsvg imagemagick
 npm run convert:archive -- ~/path/to/ai-files ~/path/to/svg-output
 ```
 
-Then open the SVGs from the app (Import > Open as new document), or use Import > SVG to monads to turn a motif sheet into a library.
+Each file is read natively and checked against the picture Illustrator saved alongside it. When they match, the result is a studio SVG that reopens as an editable design. When they don't, the exact but flat picture is kept instead. Every artboard becomes its own SVG, and `_conversion.json` lists what happened to each file.
 
 ## Development
 

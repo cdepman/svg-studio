@@ -1,7 +1,8 @@
 // File menu actions: open, place, export, and the bundled starter motifs.
 import { useDocStore } from "../store/docStore";
 import { useUiStore } from "../store/uiStore";
-import { importSvgText } from "../io/importSvg";
+import { importSvgText, type ImportResult } from "../io/importSvg";
+import { importAiFile } from "../io/importAi";
 import { exportPng, exportSvg, thumbnailSvg } from "../io/exportSvg";
 import { parseRrs, serializeDoc } from "../io/rrsFile";
 import { embedDoc, extractDoc } from "../io/studioSvg";
@@ -23,15 +24,35 @@ async function readText(f: File): Promise<string> {
   return await f.text();
 }
 
-function aiHelp() {
-  toast("Illustrator files need converting first: run `npm run convert:archive` on your Mac, then open the SVGs.");
+const isAi = (f: File) => /\.ai$/i.test(f.name);
+const baseName = (filename: string) => filename.replace(/\.[^.]+$/, "");
+
+/** What Illustrator features the studio left out, as a short phrase for a toast. */
+function leftOut(unsupported: Record<string, number>): string {
+  const names = Object.keys(unsupported).map((k) => (k === "image" ? "placed photos" : k === "foreign object" ? "Illustrator-only effects" : k === "text" ? "text" : k === "blend mode" ? "blend modes" : k));
+  return names.length ? ` Left out: ${[...new Set(names)].join(", ")}.` : "";
 }
 
+/** An Illustrator file as a document: its real layers and groups, with repeats still live. */
+export function docFromAiBytes(bytes: Uint8Array, filename: string): Doc {
+  const r = importAiFile(bytes);
+  const boards = r.artboards.length > 1 ? ` First of ${r.artboards.length} artboards.` : "";
+  toast(`Opened ${filename}: ${r.stats.paths} shapes${r.repeats ? `, ${r.repeats} live repeat${r.repeats === 1 ? "" : "s"}` : ""}.${boards}${leftOut(r.unsupported)}`);
+  return { ...newDoc(baseName(filename)), width: Math.round(r.width), height: Math.round(r.height), background: r.background, children: r.nodes };
+}
+
+/** The shapes in an SVG or Illustrator file. */
+async function readArtwork(f: File): Promise<ImportResult> {
+  return isAi(f) ? importAiFile(new Uint8Array(await f.arrayBuffer())) : importSvgText(await readText(f));
+}
+
+const ARTWORK = ".svg,.ai,image/svg+xml,application/illustrator,application/postscript,application/pdf";
+
 export async function openDocumentFile() {
-  const [f] = await pickFiles(".rrs,.svg,.json,image/svg+xml,application/json");
+  const [f] = await pickFiles(`.rrs,.json,application/json,${ARTWORK}`);
   if (!f) return;
-  if (/\.ai$/i.test(f.name)) return aiHelp();
   try {
+    if (isAi(f)) return await openAsNew(docFromAiBytes(new Uint8Array(await f.arrayBuffer()), f.name));
     const text = await readText(f);
     const doc = /\.svg$/i.test(f.name) || text.trimStart().startsWith("<") ? docFromSvgText(text, f.name) : parseRrs(text);
     await openAsNew(doc);
@@ -61,16 +82,12 @@ export async function openAsNew(doc: Doc) {
 
 /** Place an SVG file's artwork into the current document as one group, fitted to the artboard. */
 export async function placeSvgFile() {
-  const files = await pickFiles(".svg,image/svg+xml", true);
+  const files = await pickFiles(ARTWORK, true);
   for (const f of files) {
-    if (/\.ai$/i.test(f.name)) {
-      aiHelp();
-      continue;
-    }
     try {
-      const r = importSvgText(await readText(f));
+      const r = await readArtwork(f);
       if (!r.nodes.length) continue;
-      placeNodes(r.nodes, f.name.replace(/\.[^.]+$/, ""));
+      placeNodes(r.nodes, baseName(f.name));
     } catch (e) {
       toast(`Couldn't read ${f.name}: ${(e as Error).message}`);
     }
@@ -105,11 +122,11 @@ export function addMonadsFromNodes(nodes: SceneNode[], baseName: string): number
 }
 
 export async function monadsFromSvgFile() {
-  const files = await pickFiles(".svg,image/svg+xml", true);
+  const files = await pickFiles(ARTWORK, true);
   let total = 0;
   for (const f of files) {
     try {
-      const r = importSvgText(await readText(f));
+      const r = await readArtwork(f);
       total += addMonadsFromNodes(r.nodes, f.name.replace(/\.[^.]+$/, ""));
     } catch (e) {
       toast(`Couldn't read ${f.name}: ${(e as Error).message}`);

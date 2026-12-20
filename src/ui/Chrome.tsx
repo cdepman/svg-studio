@@ -70,9 +70,9 @@ export function TopBar() {
         label="Import"
         icon={<Icon.import />}
         items={[
-          { label: "Place SVG", hint: "Add artwork to this document", run: placeSvgFile },
-          { label: "SVG to monads", hint: "Each piece becomes a reusable monad", run: monadsFromSvgFile },
-          { label: "Open as new document", hint: ".svg or .rrs", run: openDocumentFile },
+          { label: "Place artwork", hint: "Add an .svg or .ai to this document", run: placeSvgFile },
+          { label: "Artwork to monads", hint: "Each piece of an .svg or .ai becomes a monad", run: monadsFromSvgFile },
+          { label: "Open as new document", hint: ".svg, .ai or .rrs", run: openDocumentFile },
         ]}
       />
       <Menu

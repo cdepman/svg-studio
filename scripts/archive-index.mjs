@@ -70,7 +70,7 @@ async function thumb(path) {
   const out = join(cacheDir, `${key}.webp`);
   if (!existsSync(out)) {
     const png = join(cacheDir, `${key}.png`);
-    const args = ["-w", String(SIZE), "-h", String(SIZE), "--keep-aspect-ratio", "-b", "white", "-o", png];
+    const args = ["-u", "-w", String(SIZE), "-h", String(SIZE), "--keep-aspect-ratio", "-b", "white", "-o", png];
     let r = await run("rsvg-convert", [...args, path]);
     if (r.code !== 0) {
       // librsvg rejects lines over ~10M characters, which some converted files have.
