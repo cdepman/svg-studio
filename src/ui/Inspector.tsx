@@ -363,6 +363,7 @@ function DocumentSection() {
         <Toggle label="" value={doc.background !== null} onChange={(v) => useDocStore.getState().commit((d) => ({ ...d, background: v ? "#1d1f2b" : null }))} />
       </div>
       <p className="hint">Select a shape to edit its color, repeats and motion. Draw with the Pencil; pinch with two fingers to zoom; tap with two fingers to undo.</p>
+      <p className="hint">Version: {new Date(__APP_BUILD__).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
     </Section>
   );
 }

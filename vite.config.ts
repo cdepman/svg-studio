@@ -9,6 +9,8 @@ const base = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
   base,
+  // Shown in the Document panel so it is obvious which version of the app is open.
+  define: { __APP_BUILD__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     VitePWA({
