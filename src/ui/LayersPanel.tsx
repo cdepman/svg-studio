@@ -50,12 +50,16 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
         {node.type === "group" ? (
           <button
             className="twisty"
+            title={open ? "Collapse" : "Expand"}
+            aria-expanded={open}
             onClick={(e) => {
               e.stopPropagation();
               setOpen(!open);
             }}
           >
-            {open ? "▾" : "▸"}
+            <svg viewBox="0 0 16 16" className={open ? "open" : undefined} aria-hidden="true">
+              <path d="M5.5 3 L11 8 L5.5 13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         ) : (
           <span className="twisty" />
