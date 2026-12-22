@@ -23,6 +23,7 @@ import { shapeTool } from "../tools/shapeTool";
 import { directTool } from "../tools/directTool";
 import { Overlays } from "./Overlays";
 import { ModifierPuck } from "./ModifierPuck";
+import { SelectionBar } from "./SelectionBar";
 
 // Touch screens get the on-screen Shift puck; keyboards already have Shift.
 const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
@@ -204,7 +205,9 @@ export function Canvas() {
       const ui = useUiStore.getState();
       const t = readTarget(e.target as Element);
       // A finger on a shape or handle with the select tools manipulates it; elsewhere it pans.
-      const grabs = (ui.tool === "select" || ui.tool === "direct") && (t.handle || t.topId);
+      // With Move or Copy armed on the selection bar, a finger drags the selection from anywhere.
+      const armed = ui.tool === "select" && (ui.selAction === "move" || ui.selAction === "copy") && useDocStore.getState().selection.length > 0;
+      const grabs = armed || ((ui.tool === "select" || ui.tool === "direct") && (t.handle || t.topId));
       if (!ui.settings.fingerDraws && !grabs) {
         mode.current = "pan";
         panStart.current = { p, vp: ui.viewport };
@@ -219,7 +222,11 @@ export function Canvas() {
       return;
     }
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.pointerType === "pen") penDown.current = true;
+    if (e.pointerType === "pen") {
+      penDown.current = true;
+      // A palm that landed first may have started a drag: the Pencil takes over from a clean slate.
+      if (mode.current === "tool" && toolPointer.current !== null && toolPointer.current !== e.pointerId) activeTool().cancel?.();
+    }
 
     const now = performance.now();
     const lt = lastTap.current;
@@ -418,6 +425,7 @@ export function Canvas() {
         </g>
         <Overlays size={size} />
       </svg>
+      <SelectionBar size={size} hasPuck={hasTouch} />
       {hasTouch && <ModifierPuck />}
       {monadName && (
         <div className="scope-banner">

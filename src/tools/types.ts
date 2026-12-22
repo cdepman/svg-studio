@@ -42,6 +42,8 @@ export interface OverlayState {
   pen: { segs: Seg[]; hover: Pt | null; dragOut: Pt | null } | null;
   shape: Subpath | null;
   hover: Pt | null;
+  /** A select-tool drag is under way, so floating controls get out of the way. */
+  dragging: boolean;
   set(p: Partial<Omit<OverlayState, "set">>): void;
 }
 
@@ -51,5 +53,6 @@ export const useOverlay = create<OverlayState>((set) => ({
   pen: null,
   shape: null,
   hover: null,
+  dragging: false,
   set: (p) => set(p),
 }));

@@ -9,7 +9,7 @@ import { rotateAbout, scaleAbout, translate, apply, invert } from "../model/matr
 import { findNode, parentMatrix, scopeChildren, walk, worldMatrix } from "../model/tree";
 import { baseBounds, nodeBounds } from "../model/bounds";
 import { transformBox, type Box } from "../model/pathGeom";
-import { useOverlay, type Tool } from "./types";
+import { useOverlay, type Tool, type ToolEvent } from "./types";
 import type { Modifier } from "../model/types";
 
 type Drag =
@@ -25,6 +25,20 @@ let base: Doc | null = null;
 let moved = false;
 /** The selection a copy was dragged out of, to restore if the drag never happens. */
 let copiedFrom: string[] | null = null;
+/** A press made while the bar's Move or Copy is armed: if it turns out to be a tap, it selects as usual. */
+let armedTap: ToolEvent | null = null;
+
+/** Start moving the selection, or a copy of it that leaves the original where it is. */
+function startMove(e: ToolEvent, copy: boolean) {
+  const ds = useDocStore.getState();
+  copiedFrom = copy ? ds.selection : null;
+  if (copy) ds.duplicateSelection(0);
+  drag = { kind: "move", start: e.p };
+  ds.beginGesture();
+  // The copy and its move are one undo step; a tap that never moves makes no copy at all.
+  if (copy) ds.foldLastIntoGesture();
+  base = useDocStore.getState().doc;
+}
 
 /** Scope-space bounds of the selection's sources (copy 0), for the frame. */
 export function selectionFrame(doc: Doc, ids: string[], scope = useDocStore.getState().scope): Box | null {
@@ -60,7 +74,16 @@ export const selectTool: Tool = {
     const ds = useDocStore.getState();
     const ui = useUiStore.getState();
     moved = false;
+    armedTap = null;
     const h = e.target.handle;
+    // The bar beside the selection: dragged straight off its button, or armed for the next drag anywhere.
+    const fromBar = h === "sel:move" || h === "sel:copy";
+    const armed = !h && (ui.selAction === "move" || ui.selAction === "copy");
+    if (ds.selection.length && (fromBar || armed)) {
+      if (armed) armedTap = e;
+      startMove(e, e.alt || (fromBar ? h === "sel:copy" : ui.selAction === "copy"));
+      return;
+    }
     if (h && ds.selection.length) {
       const frame = selectionFrame(ds.doc, ds.selection);
       if (h.startsWith("scale:") && frame) {
@@ -113,13 +136,7 @@ export const selectTool: Tool = {
         }
       } else if (!ds.selection.includes(hit)) ds.select([hit]);
       // Option, or the puck's Copy: drag a copy out, leaving the original where it is.
-      copiedFrom = e.alt ? useDocStore.getState().selection : null;
-      if (e.alt) ds.duplicateSelection(0);
-      drag = { kind: "move", start: e.p };
-      ds.beginGesture();
-      // The copy and its move are one undo step; a tap that never moves makes no copy at all.
-      if (e.alt) ds.foldLastIntoGesture();
-      base = useDocStore.getState().doc;
+      startMove(e, e.alt);
       return;
     }
     drag = { kind: "marquee", start: e.p };
@@ -128,6 +145,7 @@ export const selectTool: Tool = {
   move(e) {
     if (!drag) return;
     const ds = useDocStore.getState();
+    if (!moved) useOverlay.getState().set({ dragging: true });
     moved = true;
     switch (drag.kind) {
       case "move": {
@@ -175,6 +193,15 @@ export const selectTool: Tool = {
   up(e) {
     const ds = useDocStore.getState();
     const ui = useUiStore.getState();
+    useOverlay.getState().set({ dragging: false });
+    if (armedTap && drag?.kind === "move" && Math.hypot(e.p.x - drag.start.x, e.p.y - drag.start.y) * e.k < 4) {
+      const tap = armedTap;
+      selectTool.cancel?.();
+      ui.setSelAction(null);
+      selectTool.down(tap);
+      selectTool.up(e);
+      return;
+    }
     if (drag?.kind === "marquee") {
       const mq = useOverlay.getState().marquee;
       useOverlay.getState().set({ marquee: null });
@@ -194,14 +221,18 @@ export const selectTool: Tool = {
       const stray = !!copiedFrom && drag.kind === "move" && Math.hypot(e.p.x - drag.start.x, e.p.y - drag.start.y) * e.k < 4;
       if (moved && !stray) {
         ds.endGesture();
-        if (copiedFrom) ui.spendAlt();
-      }
-      else {
+        // One copy per tap of Copy, so the next drag moves the new copy instead of making another.
+        if (copiedFrom) {
+          ui.spendAlt();
+          if (ui.selAction === "copy") ui.setSelAction(null);
+        }
+      } else {
         ds.cancelGesture();
         if (copiedFrom) ds.select(copiedFrom);
       }
     }
     copiedFrom = null;
+    armedTap = null;
     drag = null;
     base = null;
   },
@@ -209,8 +240,9 @@ export const selectTool: Tool = {
   cancel() {
     if (drag && drag.kind !== "marquee") useDocStore.getState().cancelGesture();
     if (copiedFrom) useDocStore.getState().select(copiedFrom);
-    useOverlay.getState().set({ marquee: null });
+    useOverlay.getState().set({ marquee: null, dragging: false });
     copiedFrom = null;
+    armedTap = null;
     drag = null;
     base = null;
   },

@@ -63,6 +63,9 @@ function loadSettings(): Settings {
   return DEFAULTS;
 }
 
+/** What the bar beside the selection is doing: the next canvas drag moves or copies, or the order slider is open. */
+export type SelAction = "move" | "copy" | "order" | null;
+
 export interface UiStore {
   tool: Tool;
   viewport: Viewport;
@@ -73,6 +76,7 @@ export interface UiStore {
   modHeld: boolean;
   /** The puck's outer ring is held: Option/Alt (drag out a copy, break a handle). */
   altHeld: boolean;
+  selAction: SelAction;
   /** Copy was picked on the puck and the finger lifted: Option stays on for the next drag.
    *  Safari on iPad ignores the Pencil while a finger is down, so holding can't work with it. */
   altLatched: boolean;
@@ -100,6 +104,7 @@ export interface UiStore {
   setMulti(v: boolean): void;
   setModHeld(v: boolean): void;
   setAltHeld(v: boolean): void;
+  setSelAction(a: SelAction): void;
   setAltLatched(v: boolean): void;
   /** A drag used Option: turn the latched Copy off again. */
   spendAlt(): void;
@@ -122,6 +127,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   multi: false,
   modHeld: false,
   altHeld: false,
+  selAction: null,
   altLatched: false,
   altUsed: false,
   playing: true,
@@ -136,7 +142,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   updateReady: false,
 
   setTool(tool) {
-    set({ tool, anchor: null, anchors: [], altLatched: false });
+    set({ tool, anchor: null, anchors: [], altLatched: false, selAction: null });
   },
   setViewport(viewport) {
     set({ viewport });
@@ -158,6 +164,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   setAltHeld(altHeld) {
     set({ altHeld });
+  },
+  setSelAction(selAction) {
+    set({ selAction });
   },
   setAltLatched(altLatched) {
     set({ altLatched, altUsed: false });

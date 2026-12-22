@@ -14,7 +14,8 @@
 import { useRef, useState, useEffect } from "react";
 import { useUiStore } from "../store/uiStore";
 
-const SIZE = 64;
+export const PUCK_SIZE = 64;
+const SIZE = PUCK_SIZE;
 /** How far the finger slides from where it landed to reach the outer ring, and to leave it. */
 const RING_IN = 26;
 const RING_OUT = 78;

@@ -684,3 +684,45 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ---------- Selection bar (floats beside the selection) ---------- */
+.sel-bar {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(28, 28, 33, 0.92);
+  box-shadow: 0 6px 22px #0009;
+  transition: opacity 0.1s ease;
+  touch-action: none;
+}
+.sel-bar.away { opacity: 0; pointer-events: none; }
+.sel-row { display: flex; }
+.sel-bar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  flex: 1;
+  height: 50px;
+  border-radius: 10px;
+  color: var(--text);
+  touch-action: none;
+}
+.sel-bar button svg { width: 22px; height: 22px; pointer-events: none; }
+.sel-bar button span { font-size: 11px; pointer-events: none; }
+.sel-bar button:not(:disabled):active { background: var(--bg-3); }
+.sel-bar button.on { background: var(--sel); color: #fff; }
+.sel-order { display: flex; align-items: stretch; height: 60px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sel-order button { flex: 0 0 56px; }
+.sel-slider { position: relative; flex: 1; touch-action: none; cursor: pointer; }
+.sel-track { position: absolute; left: 18px; right: 18px; top: 18px; height: 4px; border-radius: 2px; background: var(--bg-3); }
+.sel-track i { position: absolute; top: -2px; width: 2px; height: 8px; margin-left: -1px; border-radius: 1px; background: var(--text-3); }
+.sel-track b { position: absolute; top: -10px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0008; }
+.sel-slider em { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; font-style: normal; color: var(--text-2); pointer-events: none; }
+.sel-note { flex: 1; align-self: center; text-align: center; font-size: 12px; color: var(--text-2); }

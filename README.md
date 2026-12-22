@@ -23,6 +23,17 @@ A drawing app for radial-repeat art, built for iPad and Apple Pencil. It runs in
 
 Turn on **Finger draws** in the Pencil tool's bar to draw without a Pencil.
 
+## The selection bar
+
+Select something and a small bar appears beside it. Everything on it works with the Pencil alone.
+
+- **Move**: tap it, then drag anywhere to move the selection, even if it is tiny or buried. Tap again to turn it off.
+- **Copy**: tap it, then drag anywhere to pull out one copy.
+- **Order**: opens a slider from back to front. It steps through the layers the selection overlaps, and the canvas updates as you slide.
+- **Delete**.
+
+You can also drag straight off the Move or Copy button.
+
 ## Bringing in Illustrator files
 
 The app opens `.ai` files directly (Import > Open as new document, Place artwork, or Artwork to monads). It reads Illustrator's own data inside the file, so layers and groups arrive as they were, and radial, mirror and grid repeats stay live. Placed photos, text and a few Illustrator-only effects are left out.

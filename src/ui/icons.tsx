@@ -116,6 +116,11 @@ export const Icon = {
       <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
     </I>
   ),
+  move: () => (
+    <I>
+      <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+    </I>
+  ),
   copy: () => (
     <I>
       <rect x="8" y="8" width="12" height="12" rx="2" />
