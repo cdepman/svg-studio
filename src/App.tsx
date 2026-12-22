@@ -16,6 +16,8 @@ import { translate } from "./model/matrix";
 function useBoot() {
   useEffect(() => {
     (async () => {
+      // Coming back from the crash screen: the gallery is open to pick a design, so don't reopen the last one.
+      if (useUiStore.getState().galleryOpen) return;
       const id = currentDocId();
       const doc = id ? await loadDoc(id).catch(() => null) : null;
       if (id && doc) useDocStore.getState().load(id, doc);
@@ -34,16 +36,24 @@ function useBoot() {
 function useAutosave() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const save = () => void saveCurrent();
+    let pending = false;
+    const save = () => {
+      pending = false;
+      void saveCurrent();
+    };
     const unsub = useDocStore.subscribe((s, prev) => {
       if (s.revision !== prev.revision) {
         clearTimeout(timer);
+        pending = s.docId === prev.docId; // opening a design is not an edit
         timer = setTimeout(save, 700);
       }
     });
     const onHide = () => {
       if (document.visibilityState === "hidden") {
         clearTimeout(timer);
+        // The blank canvas behind the gallery after a crash isn't a design until something is drawn on it.
+        if (!pending && !useDocStore.getState().gestureBase && !currentDocId()) return;
+        pending = false;
         void saveCurrent({ commitGesture: true });
       }
     };
@@ -51,6 +61,12 @@ function useAutosave() {
     return () => {
       unsub();
       document.removeEventListener("visibilitychange", onHide);
+      clearTimeout(timer);
+      // The app is closing down (a crash, say): save edits still waiting now, before another design is loaded.
+      if (pending) {
+        useDocStore.getState().cancelGesture();
+        save();
+      }
     };
   }, []);
 }

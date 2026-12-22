@@ -670,6 +670,8 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
   color: var(--text);
 }
 .crash-screen p { max-width: 420px; color: var(--text-2); margin: 0; }
+.crash-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.crash-actions .text-btn { min-height: 40px; }
 .crash-msg {
   max-width: min(560px, 90vw);
   max-height: 160px;

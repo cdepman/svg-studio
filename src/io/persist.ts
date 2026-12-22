@@ -121,6 +121,15 @@ export function rememberCurrent(id: string) {
   }
 }
 
+/** Start the next launch without reopening any design. */
+export function forgetCurrent() {
+  try {
+    localStorage.removeItem(CURRENT);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function currentDocId(): string | null {
   try {
     return localStorage.getItem(CURRENT);

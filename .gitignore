@@ -5,3 +5,4 @@ dist
 illustrator-examples
 .claude
 *.tsbuildinfo
+*.bundle
