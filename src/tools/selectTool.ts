@@ -1,11 +1,11 @@
 // Select tool: tap to select, drag to move, corner handles scale, the top knob
-// rotates, ring handles move radial/scatter centers. Double-tap a monad
+// turns (a ring's shape turns in place, the ring stays), ring handles move radial/scatter centers. Double-tap a monad
 // instance to edit it, double-tap a path to edit its anchors.
 import type { Doc, Pt } from "../model/types";
 import { useDocStore } from "../store/docStore";
 import { useUiStore } from "../store/uiStore";
-import { transformNodes, updateInScope } from "../store/sceneOps";
-import { rotateAbout, scaleAbout, translate, apply, invert } from "../model/matrix";
+import { transformNodes, turnNodes, updateInScope } from "../store/sceneOps";
+import { scaleAbout, translate, apply, invert } from "../model/matrix";
 import { findNode, parentMatrix, scopeChildren, walk, worldMatrix } from "../model/tree";
 import { baseBounds, nodeBounds } from "../model/bounds";
 import { transformBox, type Box } from "../model/pathGeom";
@@ -165,7 +165,7 @@ export const selectTool: Tool = {
         const c = drag.center;
         let deg = ((Math.atan2(e.p.y - c.y, e.p.x - c.x) - drag.startAngle) * 180) / Math.PI;
         if (e.shift) deg = Math.round(deg / 15) * 15;
-        ds.preview(() => transformNodes(base!, ds.scope, ds.selection, rotateAbout(deg, c)));
+        ds.preview(() => turnNodes(base!, ds.scope, ds.selection, deg, c));
         break;
       }
       case "modpoint": {

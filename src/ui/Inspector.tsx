@@ -163,7 +163,7 @@ function RadialCard({ id, m }: { id: string; m: RadialModifier }) {
       <Toggle label="Copies turn with the circle" value={m.rotateCopies} onChange={(v) => useDocStore.getState().commit(e(() => ({ rotateCopies: v })))} />
       <Toggle label="Mirror every other copy" value={m.mirror} onChange={(v) => useDocStore.getState().commit(e(() => ({ mirror: v })))} />
       <Toggle label="Reverse overlap" value={m.reverseOverlap} onChange={(v) => useDocStore.getState().commit(e(() => ({ reverseOverlap: v })))} />
-      <p className="hint">Drag the crosshair on the canvas to move the ring's center.</p>
+      <p className="hint">Drag the crosshair on the canvas to move the ring's center. Drag the blue knob to turn each copy in place; Turn ring turns the whole ring.</p>
     </>
   );
 }
