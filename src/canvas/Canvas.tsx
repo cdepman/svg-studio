@@ -155,8 +155,8 @@ export function Canvas() {
       pointerType: e.pointerType,
       target,
       taps,
-      // Holding the puck's outer ring counts as Option/Alt.
-      alt: e.altKey || useUiStore.getState().altHeld,
+      // The puck's Copy (held, or picked for the next drag) counts as Option/Alt.
+      alt: e.altKey || useUiStore.getState().altHeld || useUiStore.getState().altLatched,
       // Holding the on-screen puck counts as Shift.
       shift: e.shiftKey || useUiStore.getState().modHeld,
       k: useUiStore.getState().viewport.k,

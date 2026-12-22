@@ -106,13 +106,13 @@ export const selectTool: Tool = {
       }
       if (ui.multi || e.shift) {
         if (!ds.selection.includes(hit)) ds.select([...ds.selection, hit]);
-        else {
+        else if (!e.alt) {
           ds.select(ds.selection.filter((id) => id !== hit));
           drag = null;
           return;
         }
       } else if (!ds.selection.includes(hit)) ds.select([hit]);
-      // Option, or the puck's outer ring: drag a copy out, leaving the original where it is.
+      // Option, or the puck's Copy: drag a copy out, leaving the original where it is.
       copiedFrom = e.alt ? useDocStore.getState().selection : null;
       if (e.alt) ds.duplicateSelection(0);
       drag = { kind: "move", start: e.p };
@@ -192,7 +192,10 @@ export const selectTool: Tool = {
     } else if (drag) {
       // A copy that was never really dragged anywhere would sit exactly on its original: drop it.
       const stray = !!copiedFrom && drag.kind === "move" && Math.hypot(e.p.x - drag.start.x, e.p.y - drag.start.y) * e.k < 4;
-      if (moved && !stray) ds.endGesture();
+      if (moved && !stray) {
+        ds.endGesture();
+        if (copiedFrom) ui.spendAlt();
+      }
       else {
         ds.cancelGesture();
         if (copiedFrom) ds.select(copiedFrom);

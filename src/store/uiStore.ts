@@ -73,6 +73,11 @@ export interface UiStore {
   modHeld: boolean;
   /** The puck's outer ring is held: Option/Alt (drag out a copy, break a handle). */
   altHeld: boolean;
+  /** Copy was picked on the puck and the finger lifted: Option stays on for the next drag.
+   *  Safari on iPad ignores the Pencil while a finger is down, so holding can't work with it. */
+  altLatched: boolean;
+  /** Option was already used during the current press of the puck. */
+  altUsed: boolean;
   playing: boolean;
   layersOpen: boolean;
   inspectorOpen: boolean;
@@ -95,6 +100,9 @@ export interface UiStore {
   setMulti(v: boolean): void;
   setModHeld(v: boolean): void;
   setAltHeld(v: boolean): void;
+  setAltLatched(v: boolean): void;
+  /** A drag used Option: turn the latched Copy off again. */
+  spendAlt(): void;
   setPlaying(v: boolean): void;
   togglePanel(p: "layersOpen" | "inspectorOpen" | "galleryOpen", v?: boolean): void;
   setAnchor(a: AnchorRef | null): void;
@@ -114,6 +122,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   multi: false,
   modHeld: false,
   altHeld: false,
+  altLatched: false,
+  altUsed: false,
   playing: true,
   layersOpen: typeof window !== "undefined" ? window.innerWidth > 1300 : true,
   inspectorOpen: true,
@@ -126,7 +136,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   updateReady: false,
 
   setTool(tool) {
-    set({ tool, anchor: null, anchors: [] });
+    set({ tool, anchor: null, anchors: [], altLatched: false });
   },
   setViewport(viewport) {
     set({ viewport });
@@ -148,6 +158,12 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   setAltHeld(altHeld) {
     set({ altHeld });
+  },
+  setAltLatched(altLatched) {
+    set({ altLatched, altUsed: false });
+  },
+  spendAlt() {
+    set({ altLatched: false, altUsed: true });
   },
   setPlaying(playing) {
     set({ playing });

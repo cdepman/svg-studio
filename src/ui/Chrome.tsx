@@ -116,7 +116,7 @@ export function ToolRail() {
         </button>
       ))}
       <div className="rail-sep" />
-      <button className={multi ? "tool on" : "tool"} onClick={() => ui.setMulti(!multi)} title="Multi-select stays on: taps add to the selection. Or hold the ⇧ puck on the canvas.">
+      <button className={multi ? "tool on" : "tool"} onClick={() => ui.setMulti(!multi)} title="Multi-select stays on: taps add to the selection. Or tap the ⇧ puck on the canvas.">
         <Icon.multi />
         <span>Multi</span>
       </button>
@@ -144,7 +144,7 @@ function SelectionActions() {
     return (
       <span className="ctx-hint">
         {hasTouch
-          ? "Tap to select. Hold ⇧ puck to multi-select, or slide outward & drag to copy."
+          ? "Tap to select. Tap ⇧ puck to multi-select, or slide it outward, let go & drag a shape to copy."
           : "Click to select. Shift-click to multi-select, Option-drag to copy."}
       </span>
     );
@@ -250,7 +250,7 @@ export function ContextBar() {
           {(s.shapeKind === "star" || s.shapeKind === "polygon") && <Slider label="Points" value={s.starPoints} min={3} max={24} onChange={(v) => ui.setSettings({ starPoints: v })} />}
           <span className="ctx-hint">
             {s.shapeKind === "rect" || s.shapeKind === "ellipse"
-              ? `Drag from center. Hold ${hasTouch ? "⇧ puck or Shift" : "Shift"} for a ${s.shapeKind === "rect" ? "square" : "circle"}.`
+              ? `Drag from center. ${hasTouch ? "Tap ⇧ puck first" : "Hold Shift"} for a ${s.shapeKind === "rect" ? "square" : "circle"}.`
               : "Drag from the center outward."}
           </span>
         </>
@@ -260,7 +260,7 @@ export function ContextBar() {
           <span className="ctx-hint">
             {anchors.length > 1
               ? `${anchors.length} points selected. Drag any to move together.`
-              : `Drag points or handles. Tap outline to add. ${hasTouch ? "Hold ⇧ puck or drag a box" : "Shift-click or drag a box"} for several.`}
+              : `Drag points or handles. Tap outline to add. ${hasTouch ? "Tap ⇧ puck or drag a box" : "Shift-click or drag a box"} for several.`}
           </span>
           {anchors.length > 0 && (
             <>

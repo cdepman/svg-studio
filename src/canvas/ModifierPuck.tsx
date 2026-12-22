@@ -2,9 +2,13 @@
 // touch shortcut in Illustrator on iPad).
 //   hold its centre         -> Shift while held: add to the selection, perfect squares and
 //                              circles, keep proportions
-//   hold, slide to the ring -> Option while held: drag a copy out of a shape, break a handle
-//   quick tap               -> latch multi-select on / off (same as the rail's Multi button)
+//   slide to the ring       -> Option (Copy): drag a copy out of a shape, break a handle. Works
+//                              while held, and stays on after letting go until one drag uses it
+//   quick tap               -> latch multi-select on / off (same as the rail's Multi button),
+//                              or turn a waiting Copy off
 //   drag it past the ring   -> move it anywhere on the canvas (position is remembered)
+// Safari on iPad delivers either touch or Pencil, never both: with a finger resting here the
+// Pencil does nothing. So everything on the puck must also work after the finger lifts.
 // Lives outside the canvas SVG, so the canvas's palm rejection and finger
 // gestures never see the finger resting on it.
 import { useRef, useState, useEffect } from "react";
@@ -18,13 +22,13 @@ const TAP_MS = 260;
 
 export function ModifierPuck() {
   const held = useUiStore((s) => s.modHeld);
-  const alt = useUiStore((s) => s.altHeld);
+  const alt = useUiStore((s) => s.altHeld || s.altLatched);
   const [pressed, setPressed] = useState(false);
   const latched = useUiStore((s) => s.multi);
   const px = useUiStore((s) => s.settings.puckX);
   const py = useUiStore((s) => s.settings.puckY);
   const ref = useRef<HTMLDivElement>(null);
-  const g = useRef<{ id: number; start: { x: number; y: number }; t0: number; dragging: boolean; parent: DOMRect } | null>(null);
+  const g = useRef<{ id: number; start: { x: number; y: number }; t0: number; dragging: boolean; wasLatched: boolean; parent: DOMRect } | null>(null);
   const liveRef = useRef<{ x: number; y: number } | null>(null);
   const [live, setLive] = useState<{ x: number; y: number } | null>(null);
   const [parentSize, setParentSize] = useState({ w: 0, h: 0 });
@@ -68,7 +72,8 @@ export function ModifierPuck() {
     } catch {
       /* ignore */
     }
-    g.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, t0: performance.now(), dragging: false, parent };
+    g.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, t0: performance.now(), dragging: false, wasLatched: useUiStore.getState().altLatched, parent };
+    useUiStore.getState().setAltLatched(false);
     useUiStore.getState().setModHeld(true);
     setPressed(true);
   };
@@ -117,7 +122,17 @@ export function ModifierPuck() {
     if (s.dragging && dropPos) {
       ui.setSettings({ puckX: dropPos.x / s.parent.width, puckY: dropPos.y / s.parent.height });
       setLive(null);
-    } else if (!s.dragging && !wasAlt && performance.now() - s.t0 < TAP_MS && e.type === "pointerup") {
+    } else if (wasAlt) {
+      // Also when iPadOS takes the finger away because the Pencil arrived.
+      if (!ui.altUsed) {
+        ui.setAltLatched(true);
+        ui.showToast("Copy is on for the next drag. Tap the puck to turn it off.");
+      }
+    } else if (!s.dragging && performance.now() - s.t0 < TAP_MS && e.type === "pointerup") {
+      if (s.wasLatched) {
+        ui.showToast("Copy off");
+        return;
+      }
       const next = !ui.multi;
       ui.setMulti(next);
       ui.showToast(next ? "Multi-select on. Tap the puck again to turn it off." : "Multi-select off");
@@ -136,7 +151,7 @@ export function ModifierPuck() {
       onPointerUp={onUp}
       onPointerCancel={onUp}
       onContextMenu={(e) => e.preventDefault()}
-      title="Hold for Shift. Hold and slide outward to drag out a copy. Tap to keep multi-select on. Drag far to move."
+      title="Slide outward and let go, then drag a shape to copy it. Tap to keep multi-select on. Hold for Shift. Drag far to move."
       role="button"
       aria-pressed={held || alt || latched}
     >

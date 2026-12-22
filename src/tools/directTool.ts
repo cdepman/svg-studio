@@ -254,7 +254,7 @@ export const directTool: Tool = {
     ds.preview(() => setSeg(base!, d.nodeId, d.sub, d.index, seg));
   },
 
-  up() {
+  up(e) {
     const ds = useDocStore.getState();
     const ui = useUiStore.getState();
     if (drag?.kind === "marquee") {
@@ -293,8 +293,10 @@ export const directTool: Tool = {
         ui.setAnchors([]);
       }
     } else if (drag) {
-      if (moved) ds.endGesture();
-      else ds.cancelGesture();
+      if (moved) {
+        ds.endGesture();
+        if (e.alt && drag.kind !== "anchors") ui.spendAlt();
+      } else ds.cancelGesture();
     }
     drag = null;
     base = null;
