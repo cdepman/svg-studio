@@ -13,6 +13,8 @@ import { useOverlay } from "../tools/types";
 import { deleteAnchor, toggleSmoothSelected } from "../tools/directTool";
 import { findNode, scopeChildren } from "../model/tree";
 
+const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+
 function Menu({ label, icon, items }: { label: string; icon: JSX.Element; items: { label: string; hint?: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false);
   return (
@@ -122,12 +124,12 @@ export function ToolRail() {
       <label className="swatch" title="Fill for new shapes">
         <input type="color" value={settings.fill} onChange={(e) => ui.setSettings({ fill: e.target.value })} />
         <i style={{ background: settings.fill }} />
-        <span>Fill</span>
+        <span>New fill</span>
       </label>
       <label className="swatch stroke" title="Stroke for new lines">
         <input type="color" value={settings.stroke} onChange={(e) => ui.setSettings({ stroke: e.target.value })} />
         <i style={{ borderColor: settings.stroke }} />
-        <span>Line</span>
+        <span>New line</span>
       </label>
     </nav>
   );
@@ -138,7 +140,15 @@ function SelectionActions() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const ds = useDocStore.getState();
-  if (!sel.length) return <span className="ctx-hint">Tap a shape to select it. Hold the ⇧ puck and tap to select several. Hold the puck, slide outward, and drag a shape to pull out a copy.</span>;
+  if (!sel.length) {
+    return (
+      <span className="ctx-hint">
+        {hasTouch
+          ? "Tap to select. Hold ⇧ puck to multi-select, or slide outward & drag to copy."
+          : "Click to select. Shift-click to multi-select, Option-drag to copy."}
+      </span>
+    );
+  }
   const nodes = scopeChildren(doc, scope);
   const items = sel.map((id) => findNode(nodes, id)).filter(Boolean);
   const one = items.length === 1 ? items[0]! : null;
@@ -238,15 +248,19 @@ export function ContextBar() {
             ]}
           />
           {(s.shapeKind === "star" || s.shapeKind === "polygon") && <Slider label="Points" value={s.starPoints} min={3} max={24} onChange={(v) => ui.setSettings({ starPoints: v })} />}
-          <span className="ctx-hint">{s.shapeKind === "rect" || s.shapeKind === "ellipse" ? `Drag from the center outward. Hold Shift or the ⇧ puck for a perfect ${s.shapeKind === "rect" ? "square" : "circle"}.` : "Drag from the center outward."}</span>
+          <span className="ctx-hint">
+            {s.shapeKind === "rect" || s.shapeKind === "ellipse"
+              ? `Drag from center. Hold ${hasTouch ? "⇧ puck or Shift" : "Shift"} for a ${s.shapeKind === "rect" ? "square" : "circle"}.`
+              : "Drag from the center outward."}
+          </span>
         </>
       )}
       {tool === "direct" && (
         <>
           <span className="ctx-hint">
             {anchors.length > 1
-              ? `${anchors.length} points selected. Drag any of them to move them together.`
-              : "Drag points and handles. Tap the outline to add a point. Hold the ⇧ puck and tap, or drag a box, to select several points."}
+              ? `${anchors.length} points selected. Drag any to move together.`
+              : `Drag points or handles. Tap outline to add. ${hasTouch ? "Hold ⇧ puck or drag a box" : "Shift-click or drag a box"} for several.`}
           </span>
           {anchors.length > 0 && (
             <>

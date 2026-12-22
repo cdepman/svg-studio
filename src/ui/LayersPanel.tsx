@@ -109,7 +109,8 @@ function Row({ node, depth, drop }: { node: SceneNode; depth: number; drop: Drop
 
 /** A small live picture of the layer, drawn by pointing at the shape already on the canvas. */
 function LayerThumb({ node, swatch }: { node: SceneNode; swatch: string | null }) {
-  const box = useMemo(() => (node.visible ? nodeBounds(useDocStore.getState().doc, node, true) : null), [node]);
+  const monads = useDocStore((s) => s.doc.monads);
+  const box = useMemo(() => (node.visible ? nodeBounds({ monads } as never, node, true) : null), [node, monads]);
   const badge = node.type === "instance" ? <Icon.monad /> : node.type === "group" ? <Icon.folder /> : null;
   if (!box || box.w + box.h <= 0)
     return (
@@ -204,8 +205,13 @@ function LayerTree() {
     setDrop(null);
   };
 
+  const onPointerCancel = () => {
+    dragId.current = null;
+    setDrop(null);
+  };
+
   return (
-    <div className="layer-tree" ref={treeRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrop(null)}>
+    <div className="layer-tree" ref={treeRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
       {nodes.length === 0 && <p className="empty">Nothing here yet. Draw with the Pencil, or import an SVG.</p>}
       {canTidy && (
         <button className="text-btn tidy-btn" onClick={tidy} title="Group neighbouring shapes that repeat: same-color runs, and motifs drawn several times">

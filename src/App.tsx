@@ -11,7 +11,7 @@ import { thumbnailSvg } from "./io/exportSvg";
 import { finishPen, penInProgress, penUndo } from "./tools/penTool";
 import { saveCurrent } from "./io/saveCurrent";
 import { deleteAnchor, nudgeAnchors } from "./tools/directTool";
-import { scale, rotate, translate } from "./model/matrix";
+import { translate } from "./model/matrix";
 
 function useBoot() {
   useEffect(() => {
@@ -41,7 +41,12 @@ function useAutosave() {
         timer = setTimeout(save, 700);
       }
     });
-    const onHide = () => document.visibilityState === "hidden" && save();
+    const onHide = () => {
+      if (document.visibilityState === "hidden") {
+        clearTimeout(timer);
+        void saveCurrent({ commitGesture: true });
+      }
+    };
     document.addEventListener("visibilitychange", onHide);
     return () => {
       unsub();
@@ -117,8 +122,6 @@ function useShortcuts() {
         const dy = k === "arrowup" ? -step : k === "arrowdown" ? step : 0;
         ds.transformSelection(translate(dx, dy), "nudge");
       }
-      void scale;
-      void rotate;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

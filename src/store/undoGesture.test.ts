@@ -42,4 +42,38 @@ describe("quick repeats of one kind of change", () => {
     ds().undo();
     expect(ds().doc.width).toBe(500);
   });
+
+  it("coalesces rapid node and monad renames into one undo step", () => {
+    const ds = () => useDocStore.getState();
+    ds().newDocument();
+    ds().commit((d) => ({
+      ...d,
+      children: [{ id: "n1", type: "group", name: "Layer", visible: true, locked: false, opacity: 1, transform: [1, 0, 0, 1, 0, 0], modifiers: [], children: [] }],
+      monads: [{ id: "mo1", name: "M", createdAt: 0, children: [] }],
+    }));
+    const before = ds().past.length;
+    for (const name of ["P", "Pe", "Pet", "Petal"]) ds().updateNode("n1", (n) => ({ ...n, name }), "rename:n1");
+    expect(ds().past.length).toBe(before + 1);
+    const afterNode = ds().past.length;
+    for (const name of ["S", "St", "Star"]) ds().renameMonad("mo1", name);
+    expect(ds().past.length).toBe(afterNode + 1);
+  });
+
+  it("keeps renames of two different monads as separate undo steps", () => {
+    const ds = () => useDocStore.getState();
+    ds().newDocument();
+    ds().commit((d) => ({
+      ...d,
+      monads: [
+        { id: "mo1", name: "A", createdAt: 0, children: [] },
+        { id: "mo2", name: "B", createdAt: 0, children: [] },
+      ],
+    }));
+    const before = ds().past.length;
+    ds().renameMonad("mo1", "Star");
+    ds().renameMonad("mo2", "Leaf");
+    expect(ds().past.length).toBe(before + 2);
+    ds().undo();
+    expect(ds().doc.monads.map((m) => m.name)).toEqual(["Star", "B"]);
+  });
 });

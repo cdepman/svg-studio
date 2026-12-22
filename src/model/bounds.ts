@@ -1,17 +1,31 @@
 // Geometric bounds of nodes, computed from the model (no DOM). Used for pivots,
 // selection frames, fit-to-view and export. Results are cached per node object;
 // the document is immutable, so a cached entry can never go stale.
-import type { Doc, SceneNode } from "./types";
+import type { Doc, Monad, SceneNode } from "./types";
 import { type Box, pathsBounds, transformBox, unionBox } from "./pathGeom";
 import { expandCopies } from "./modifiers";
 import { findMonad } from "./tree";
 
-const localCache = new WeakMap<SceneNode, Box | null>();
-const fullCache = new WeakMap<SceneNode, Box | null>();
+// Leaf nodes (path, raw) never depend on `doc.monads`, so their cache survives monad edits.
+const leafCache = new WeakMap<SceneNode, Box | null>();
+// Groups, instances, and modifier bounds may depend on `doc.monads`, so scope by array identity.
+const localByMonads = new WeakMap<Monad[], WeakMap<SceneNode, Box | null>>();
+const fullByMonads = new WeakMap<Monad[], WeakMap<SceneNode, Box | null>>();
+
+function cacheFor(map: WeakMap<Monad[], WeakMap<SceneNode, Box | null>>, monads: Monad[]): WeakMap<SceneNode, Box | null> {
+  let inner = map.get(monads);
+  if (!inner) {
+    inner = new WeakMap();
+    map.set(monads, inner);
+  }
+  return inner;
+}
 
 /** Bounds of a node's content in its own local space (before its transform, without its modifiers). */
 export function localBounds(doc: Doc, n: SceneNode): Box | null {
-  if (localCache.has(n)) return localCache.get(n)!;
+  const isLeaf = n.type === "path" || n.type === "raw";
+  const cache = isLeaf ? leafCache : cacheFor(localByMonads, doc.monads);
+  if (cache.has(n)) return cache.get(n)!;
   let b: Box | null = null;
   switch (n.type) {
     case "path": {
@@ -44,7 +58,7 @@ export function localBounds(doc: Doc, n: SceneNode): Box | null {
       b = x2 > x && y2 > y ? { x, y, w: x2 - x, h: y2 - y } : b;
     }
   }
-  localCache.set(n, b);
+  cache.set(n, b);
   return b;
 }
 
@@ -57,6 +71,7 @@ export function baseBounds(doc: Doc, n: SceneNode): Box | null {
 /** Parent-space bounds of a node, optionally including every modifier copy. */
 export function nodeBounds(doc: Doc, n: SceneNode, withModifiers: boolean): Box | null {
   if (!withModifiers || !n.modifiers.some((m) => m.enabled)) return baseBounds(doc, n);
+  const fullCache = cacheFor(fullByMonads, doc.monads);
   if (fullCache.has(n)) return fullCache.get(n)!;
   const base = baseBounds(doc, n);
   let out: Box | null = null;

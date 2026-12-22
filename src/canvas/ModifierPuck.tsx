@@ -25,6 +25,7 @@ export function ModifierPuck() {
   const py = useUiStore((s) => s.settings.puckY);
   const ref = useRef<HTMLDivElement>(null);
   const g = useRef<{ id: number; start: { x: number; y: number }; t0: number; dragging: boolean; parent: DOMRect } | null>(null);
+  const liveRef = useRef<{ x: number; y: number } | null>(null);
   const [live, setLive] = useState<{ x: number; y: number } | null>(null);
   const [parentSize, setParentSize] = useState({ w: 0, h: 0 });
 
@@ -93,10 +94,12 @@ export function ModifierPuck() {
       }
     }
     if (s.dragging) {
-      setLive({
+      const next = {
         x: clamp(e.clientX - s.parent.left - SIZE / 2, s.parent.width),
         y: clamp(e.clientY - s.parent.top - SIZE / 2, s.parent.height),
-      });
+      };
+      liveRef.current = next;
+      setLive(next);
     }
   };
 
@@ -109,8 +112,10 @@ export function ModifierPuck() {
     ui.setModHeld(false);
     ui.setAltHeld(false);
     setPressed(false);
-    if (s.dragging && live) {
-      ui.setSettings({ puckX: live.x / s.parent.width, puckY: live.y / s.parent.height });
+    const dropPos = liveRef.current;
+    liveRef.current = null;
+    if (s.dragging && dropPos) {
+      ui.setSettings({ puckX: dropPos.x / s.parent.width, puckY: dropPos.y / s.parent.height });
       setLive(null);
     } else if (!s.dragging && !wasAlt && performance.now() - s.t0 < TAP_MS && e.type === "pointerup") {
       const next = !ui.multi;

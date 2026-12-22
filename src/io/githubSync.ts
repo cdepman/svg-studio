@@ -58,8 +58,12 @@ export function loadConfig(): GithubConfig | null {
 }
 
 export function saveConfig(c: GithubConfig | null) {
-  if (c) localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
-  else localStorage.removeItem(CONFIG_KEY);
+  try {
+    if (c) localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
+    else localStorage.removeItem(CONFIG_KEY);
+  } catch {
+    /* private mode or blocked storage */
+  }
 }
 
 function stateKey(c: GithubConfig) {
@@ -75,12 +79,20 @@ function loadState(c: GithubConfig): Record<string, Synced> {
 }
 
 function saveState(c: GithubConfig, s: Record<string, Synced>) {
-  localStorage.setItem(stateKey(c), JSON.stringify(s));
+  try {
+    localStorage.setItem(stateKey(c), JSON.stringify(s));
+  } catch {
+    /* private mode or blocked storage */
+  }
 }
 
 export function lastSyncTime(c: GithubConfig): number | null {
-  const t = Number(localStorage.getItem(stateKey(c) + ":at"));
-  return t || null;
+  try {
+    const t = Number(localStorage.getItem(stateKey(c) + ":at"));
+    return t || null;
+  } catch {
+    return null;
+  }
 }
 
 class GithubError extends Error {
@@ -359,7 +371,11 @@ export async function sync(c: GithubConfig, onProgress: (msg: string) => void = 
   }
 
   for (const p of plans) saveState(p.key, p.state);
-  localStorage.setItem(stateKey(c) + ":at", String(Date.now()));
+  try {
+    localStorage.setItem(stateKey(c) + ":at", String(Date.now()));
+  } catch {
+    /* private mode or blocked storage */
+  }
   return result;
 }
 

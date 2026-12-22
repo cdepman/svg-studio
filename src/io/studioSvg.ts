@@ -22,9 +22,19 @@ export function extractJson(text: string, tag: string): { json: string; id: stri
   if (to < 0) return null;
   const body = text.slice(from, to);
   // Either CDATA sections (what we write) or escaped text (if another tool rewrote the file).
-  const json = body.includes("<![CDATA[")
-    ? body.split("<![CDATA[").slice(1).map((part) => part.slice(0, part.lastIndexOf("]]>"))).join("")
-    : body.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  let json: string;
+  if (body.includes("<![CDATA[")) {
+    const parts = body.split("<![CDATA[").slice(1);
+    const out: string[] = [];
+    for (const part of parts) {
+      const end = part.lastIndexOf("]]>");
+      if (end < 0) return null;
+      out.push(part.slice(0, end));
+    }
+    json = out.join("");
+  } else {
+    json = body.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  }
   if (!json.trim()) return null;
   return { json, id: /\bid="([^"]*)"/.exec(open[0])?.[1] ?? null };
 }

@@ -189,8 +189,8 @@ function EchoCard({ id, m }: { id: string; m: EchoModifier }) {
       <DocSlider label="Turn step" value={m.rotate} min={-20} max={20} step={0.1} apply={(d, v) => e(() => ({ rotate: v }))(d)} format={(v) => `${v.toFixed(1)}°`} />
       <div className="row">
         <span className="row-label">Fade to</span>
-        <DocColor value={m.colorTo ?? "#ffffff"} apply={(d, c) => e(() => ({ colorTo: c }))(d)} />
-        <Toggle label="" value={m.colorTo !== null} onChange={(v) => useDocStore.getState().commit(e(() => ({ colorTo: v ? "#ffffff" : null })))} />
+        <DocColor value={m.colorTo ?? "#ffffff"} apply={(d, c) => e(() => ({ colorTo: c }))(d)} title="Echo fade target color" />
+        <Toggle label="" ariaLabel="Enable echo color fade" value={m.colorTo !== null} onChange={(v) => useDocStore.getState().commit(e(() => ({ colorTo: v ? "#ffffff" : null })))} />
       </div>
       {m.colorTo !== null && <DocSlider label="Fade amount" value={m.colorAmount * 100} min={0} max={100} apply={(d, v) => e(() => ({ colorAmount: v / 100 }))(d)} format={(v) => `${Math.round(v)}%`} />}
       <DocSlider label="Last opacity" value={m.opacityTo * 100} min={0} max={100} apply={(d, v) => e(() => ({ opacityTo: v / 100 }))(d)} format={(v) => `${Math.round(v)}%`} />
@@ -359,8 +359,8 @@ function DocumentSection() {
       <DocSlider label="Height" value={doc.height} min={200} max={6000} step={10} apply={(d, v) => ({ ...d, height: Math.round(v) })} format={(v) => String(Math.round(v))} />
       <div className="row">
         <span className="row-label">Background</span>
-        <DocColor value={doc.background ?? "#ffffff"} apply={(d, c) => ({ ...d, background: c })} />
-        <Toggle label="" value={doc.background !== null} onChange={(v) => useDocStore.getState().commit((d) => ({ ...d, background: v ? "#1d1f2b" : null }))} />
+        <DocColor value={doc.background ?? "#ffffff"} apply={(d, c) => ({ ...d, background: c })} title="Artboard background color" />
+        <Toggle label="" ariaLabel="Show background" value={doc.background !== null} onChange={(v) => useDocStore.getState().commit((d) => ({ ...d, background: v ? "#1d1f2b" : null }))} />
       </div>
       <p className="hint">Select a shape to edit its color, repeats and motion. Draw with the Pencil; pinch with two fingers to zoom; tap with two fingers to undo.</p>
       <p className="hint">Version: {new Date(__APP_BUILD__).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
@@ -397,7 +397,7 @@ export function Inspector() {
         {single ? (
           <input
             value={single.name}
-            onChange={(e) => useDocStore.getState().updateNode(single.id, (n) => ({ ...n, name: e.target.value }))}
+            onChange={(e) => useDocStore.getState().updateNode(single.id, (n) => ({ ...n, name: e.target.value }), `rename:${single.id}`)}
             aria-label="Name"
           />
         ) : (

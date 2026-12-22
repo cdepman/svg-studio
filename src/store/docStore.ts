@@ -83,7 +83,7 @@ export interface DocStore {
   exitMonad(): void;
 
   // --- node edits (all act on the current scope)
-  updateNode(id: string, fn: (n: SceneNode) => SceneNode): void;
+  updateNode(id: string, fn: (n: SceneNode) => SceneNode, run?: string): void;
   updateSelected(fn: (n: SceneNode) => SceneNode): void;
   addNodes(nodes: SceneNode[], opts?: { parentId?: string | null; index?: number | null; select?: boolean }): void;
   deleteSelection(): void;
@@ -116,12 +116,12 @@ function children(s: { doc: Doc; scope: EditScope }) {
 
 export const useDocStore = create<DocStore>((set, get) => {
   /** Apply a scope-children edit as one undoable commit. */
-  const edit = (fn: (nodes: SceneNode[], doc: Doc) => SceneNode[], selection?: string[]) => {
+  const edit = (fn: (nodes: SceneNode[], doc: Doc) => SceneNode[], selection?: string[], run?: string) => {
     const s = get();
     const before = children(s);
     const after = fn(before, s.doc);
     if (after === before && !selection) return;
-    get().commit((d) => withScopeChildren(d, s.scope, after));
+    get().commit((d) => withScopeChildren(d, s.scope, after), run);
     if (selection) set({ selection });
   };
 
@@ -215,8 +215,8 @@ export const useDocStore = create<DocStore>((set, get) => {
       set({ scope: { kind: "doc" }, selection: [] });
     },
 
-    updateNode(id, fn) {
-      edit((nodes) => updateNode(nodes, id, fn));
+    updateNode(id, fn, run) {
+      edit((nodes) => updateNode(nodes, id, fn), undefined, run);
     },
     updateSelected(fn) {
       const ids = get().selection;
@@ -358,10 +358,8 @@ export const useDocStore = create<DocStore>((set, get) => {
         return transformPaths(multiply(toTop, worldMatrix(nodes, id)), n.paths);
       });
       const compound: PathNode = { ...top, id: uid(), name: "Compound", paths: subpaths, style: { ...top.style, fillRule: "evenodd" } };
-      const loc = locate(nodes, top.id)!;
       let next = removeNodes(nodes, new Set(ids.filter((id) => id !== top.id)));
       next = updateNode(next, top.id, () => compound);
-      void loc;
       edit(() => next, [compound.id]);
     },
     releaseCompound() {
@@ -444,7 +442,7 @@ export const useDocStore = create<DocStore>((set, get) => {
       get().commit((d) => ({ ...d, monads: d.monads.filter((m) => m.id !== monadId) }));
     },
     renameMonad(monadId, name) {
-      get().commit((d) => ({ ...d, monads: d.monads.map((m) => (m.id === monadId ? { ...m, name } : m)) }));
+      get().commit((d) => ({ ...d, monads: d.monads.map((m) => (m.id === monadId ? { ...m, name } : m)) }), `rename-monad:${monadId}`);
     },
   };
 });

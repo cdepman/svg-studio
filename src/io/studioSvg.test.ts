@@ -38,4 +38,9 @@ describe("studio SVG", () => {
     const out = embedDoc('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>', newDoc("x"));
     expect(out.indexOf("<metadata>")).toBeGreaterThan(out.indexOf("<svg"));
   });
+
+  it("returns null on truncated CDATA", () => {
+    const truncated = `<svg xmlns="http://www.w3.org/2000/svg"><metadata><rrs:document xmlns:rrs="https://radialrepeat.app/ns/2"><![CDATA[{"kind":"x"`;
+    expect(extractDoc(truncated)).toBeNull();
+  });
 });

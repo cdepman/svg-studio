@@ -9,7 +9,7 @@ import { useDocStore } from "../store/docStore";
 import { isAdding, sameAnchor, useUiStore, type AnchorRef } from "../store/uiStore";
 import { updateInScope } from "../store/sceneOps";
 import { apply, applyVec, invert } from "../model/matrix";
-import { findNode, scopeChildren, walk, worldMatrix } from "../model/tree";
+import { removeNodes, findNode, scopeChildren, walk, worldMatrix } from "../model/tree";
 import { isCorner, smoothAnchor } from "../model/pathGeom";
 import { insertAnchor, nearestOnPaths } from "../geometry/paperOps";
 import { useOverlay, type Tool, type ToolEvent } from "./types";
@@ -118,18 +118,27 @@ export function deleteAnchor() {
   const nodes = new Set(refs.map((r) => r.nodeId));
   ds.commit((d) => {
     let out = d;
+    const emptyIds = new Set<string>();
     for (const nodeId of nodes) {
       out = updateInScope(out, ds.scope, nodeId, (n) => {
         if (n.type !== "path") return n;
         const paths = n.paths
           .map((sp, si) => ({ ...sp, segs: sp.segs.filter((_, i) => !refs.some((r) => r.nodeId === nodeId && r.sub === si && r.index === i)) }))
           .filter((sp) => sp.segs.length >= 2);
+        if (!paths.length) emptyIds.add(nodeId);
         return { ...n, paths };
       });
+    }
+    if (emptyIds.size) {
+      const cleaned = removeNodes(scopeChildren(out, ds.scope), emptyIds);
+      out = ds.scope.kind === "doc"
+        ? { ...out, children: cleaned }
+        : { ...out, monads: out.monads.map((m) => (ds.scope.kind === "monad" && m.id === ds.scope.monadId ? { ...m, children: cleaned } : m)) };
     }
     return out;
   });
   ui.setAnchors([]);
+  ds.select(ds.selection.filter((id) => !!pathNode(useDocStore.getState().doc, id) || !nodes.has(id)));
 }
 
 /** Every visible, unlocked path in the current scope (groups included). */
@@ -186,9 +195,11 @@ export const directTool: Tool = {
     const leafNode = leaf ? pathNode(ds.doc, leaf) : null;
     if (leafNode && ds.selection.includes(leafNode.id) && !adding) {
       // Tap on the outline of a selected path: add an anchor.
-      const local = apply(invert(worldMatrix(scopeChildren(ds.doc, ds.scope), leafNode.id)), e.p);
+      const m = worldMatrix(scopeChildren(ds.doc, ds.scope), leafNode.id);
+      const local = apply(invert(m), e.p);
       const hit = nearestOnPaths(leafNode.paths, local);
-      if (hit && hit.distance * e.k < 16) {
+      // Convert the hit back to scope space so hit tolerance stays 16 screen pixels even on scaled nodes.
+      if (hit && Math.hypot(apply(m, hit.point).x - e.p.x, apply(m, hit.point).y - e.p.y) * e.k < 16) {
         const paths = insertAnchor(leafNode.paths, hit);
         ds.commit((d) => updateInScope(d, ds.scope, leafNode.id, (n) => (n.type === "path" ? { ...n, paths } : n)));
         ui.setAnchor({ nodeId: leafNode.id, sub: hit.subpath, index: hit.index + 1 });
@@ -293,5 +304,6 @@ export const directTool: Tool = {
     if (drag && drag.kind !== "marquee") useDocStore.getState().cancelGesture();
     useOverlay.getState().set({ marquee: null });
     drag = null;
+    base = null;
   },
 };

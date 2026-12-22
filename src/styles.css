@@ -76,7 +76,8 @@ h2, h3 { margin: 0; font-weight: 600; }
   padding: 6px 8px;
   font-weight: 600;
   font-size: 15px;
-  min-width: 120px;
+  flex: 0 1 240px;
+  min-width: 72px;
   max-width: 320px;
 }
 .doc-name:focus { border-color: var(--line); background: var(--bg-2); outline: none; }
@@ -104,8 +105,8 @@ h2, h3 { margin: 0; font-weight: 600; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   color: var(--text-2);
   flex: none;
@@ -465,8 +466,22 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
 .starter-list button:active { background: var(--bg-3); }
 
 /* ---------- Inspector ---------- */
-.insp-title { display: flex; align-items: baseline; gap: 8px; padding: 14px 14px 8px; }
+.insp-title { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
 .insp-title h2 { font-size: 15px; }
+.insp-title input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0 8px;
+  margin-left: -8px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.insp-title input:focus { background: var(--bg-2); border-color: var(--line); outline: none; }
+.insp-title b { flex: 1; font-size: 15px; }
 .section { border-top: 1px solid var(--line); }
 .section > header { display: flex; align-items: center; gap: 6px; min-height: var(--touch); padding: 0 10px; cursor: pointer; }
 .section > header h3 { font-size: 13px; flex: 1; }
@@ -542,7 +557,7 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
 .doc-card { background: var(--bg-1); border-radius: 14px; overflow: hidden; border: 2px solid transparent; }
 .doc-card.current { border-color: var(--accent); }
 .doc-thumb { display: block; width: 100%; aspect-ratio: 1; background: var(--bg-2); }
-.doc-thumb svg { display: block; width: 100%; height: 100%; }
+.doc-thumb svg, .doc-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .doc-meta { display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 12px; }
 .doc-meta b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .doc-meta span { color: var(--text-3); font-size: 12px; }
@@ -631,4 +646,41 @@ button.twisty:hover { color: var(--text); background: #ffffff14; }
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
+}
+
+/* ---------- Responsive top bar (iPad portrait / Split View) ---------- */
+@media (max-width: 900px) {
+  .topbar .icon-btn { padding: 0; width: var(--touch); }
+  .topbar .icon-btn span { display: none; }
+  .doc-name { flex: 1 1 80px; }
+  .menu-pop { max-width: calc(100vw - 16px); }
+}
+
+/* ---------- Crash recovery ---------- */
+.crash-screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg-0);
+  color: var(--text);
+}
+.crash-screen p { max-width: 420px; color: var(--text-2); margin: 0; }
+.crash-msg {
+  max-width: min(560px, 90vw);
+  max-height: 160px;
+  overflow: auto;
+  padding: 10px 14px;
+  margin: 4px 0 8px;
+  border-radius: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  color: var(--danger);
+  font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
 }

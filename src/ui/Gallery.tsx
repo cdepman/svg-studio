@@ -104,7 +104,9 @@ export function Gallery() {
       <div className="gallery-grid">
         {docs.map((d) => (
           <div key={d.id} className={d.id === currentId ? "doc-card current" : "doc-card"}>
-            <button className="doc-thumb" onClick={() => openDoc(d.id)} dangerouslySetInnerHTML={{ __html: d.thumbnail }} />
+            <button className="doc-thumb" onClick={() => openDoc(d.id)} aria-label={`Open ${d.name}`}>
+              <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.thumbnail)}`} alt="" loading="lazy" />
+            </button>
             <div className="doc-meta">
               <b>{d.name}</b>
               <span>{new Date(d.updatedAt).toLocaleDateString()}</span>

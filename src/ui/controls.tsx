@@ -83,6 +83,8 @@ export function DocSlider({
     };
   }, []);
   const [text, setText] = useState<string | null>(null);
+  // Whether the number box holds something typed. Just visiting the box, or pressing Escape, changes nothing.
+  const typed = useRef(false);
   const shown = format ? format(value) : String(Math.round(value * 100) / 100);
   return (
     <label className="slider">
@@ -108,17 +110,29 @@ export function DocSlider({
         inputMode="decimal"
         value={text ?? shown}
         onFocus={(e) => {
+          typed.current = false;
           setText(String(Math.round(value * 1000) / 1000));
           e.target.select();
         }}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          typed.current = true;
+          setText(e.target.value);
+        }}
         onBlur={() => {
-          const v = parseFloat(text ?? "");
-          if (Number.isFinite(v)) useDocStore.getState().commit((d) => apply(d, v));
+          const raw = parseFloat(text ?? "");
+          if (typed.current && Number.isFinite(raw)) {
+            const clamped = Math.max(min, Math.min(max, raw));
+            useDocStore.getState().commit((d) => apply(d, clamped));
+          }
+          typed.current = false;
           setText(null);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          else if (e.key === "Escape") {
+            typed.current = false;
+            (e.target as HTMLInputElement).blur();
+          }
         }}
       />
     </label>
@@ -167,11 +181,11 @@ export function DocColor({ value, apply, title }: { value: string; apply: (doc: 
   );
 }
 
-export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, value, onChange, ariaLabel }: { label: string; value: boolean; onChange: (v: boolean) => void; ariaLabel?: string }) {
   return (
     <label className="toggle">
-      <span>{label}</span>
-      <button type="button" className={value ? "switch on" : "switch"} onClick={() => onChange(!value)} aria-pressed={value}>
+      {label && <span>{label}</span>}
+      <button type="button" className={value ? "switch on" : "switch"} onClick={() => onChange(!value)} aria-pressed={value} aria-label={ariaLabel ?? (label || undefined)}>
         <i />
       </button>
     </label>
@@ -203,7 +217,7 @@ export function Slider({ label, value, min, max, step = 1, onChange }: { label: 
 
 export function IconButton({ icon, label, onClick, active, disabled, title }: { icon: ReactNode; label?: string; onClick: () => void; active?: boolean; disabled?: boolean; title?: string }) {
   return (
-    <button type="button" className={`icon-btn${active ? " active" : ""}`} onClick={onClick} disabled={disabled} title={title ?? label}>
+    <button type="button" className={`icon-btn${active ? " active" : ""}`} onClick={onClick} disabled={disabled} title={title ?? label} aria-label={title ?? label}>
       {icon}
       {label && <span>{label}</span>}
     </button>

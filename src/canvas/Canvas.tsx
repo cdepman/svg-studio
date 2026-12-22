@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
 import { useUiStore, type Viewport } from "../store/uiStore";
-import { scopeChildren, findNode } from "../model/tree";
+import { scopeChildren } from "../model/tree";
 import { listBounds } from "../model/bounds";
 import { MonadDefs, SceneNodes, type RenderCtx } from "../render/Scene";
 import { motionCss } from "../render/motionCss";
@@ -313,7 +313,7 @@ export function Canvas() {
     if (mode.current === "pinch") {
       if (remainingTouches < 2) {
         pinch.current = null;
-        mode.current = remainingTouches === 1 ? "none" : "none";
+        mode.current = "none";
       }
       return;
     }
@@ -389,7 +389,6 @@ export function Canvas() {
   useEffect(() => () => TOOLS[tool].cancel?.(), [tool]);
 
   const monadName = scope.kind === "monad" ? doc.monads.find((m) => m.id === scope.monadId)?.name : null;
-  void findNode;
 
   return (
     <div className="canvas-wrap">

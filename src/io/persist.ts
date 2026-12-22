@@ -49,12 +49,27 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
+function txStores(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => void): Promise<void> {
+  return db().then(
+    (d) =>
+      new Promise<void>((resolve, reject) => {
+        const t = d.transaction(stores, mode);
+        t.oncomplete = () => resolve();
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
+        fn(t);
+      })
+  );
+}
+
 export async function saveDoc(id: string, doc: Doc, thumbnail: string, createdAt?: number): Promise<DocMeta> {
   const now = Date.now();
   const prev = await tx<DocMeta | undefined>(META, "readonly", (s) => s.get(id));
   const meta: DocMeta = { id, name: doc.name, createdAt: prev?.createdAt ?? createdAt ?? now, updatedAt: now, thumbnail };
-  await tx(DATA, "readwrite", (s) => s.put({ id, doc }));
-  await tx(META, "readwrite", (s) => s.put(meta));
+  await txStores([DATA, META], "readwrite", (t) => {
+    t.objectStore(DATA).put({ id, doc });
+    t.objectStore(META).put(meta);
+  });
   return meta;
 }
 
@@ -69,8 +84,10 @@ export async function listDocs(): Promise<DocMeta[]> {
 }
 
 export async function deleteDoc(id: string): Promise<void> {
-  await tx(DATA, "readwrite", (s) => s.delete(id));
-  await tx(META, "readwrite", (s) => s.delete(id));
+  await txStores([DATA, META], "readwrite", (t) => {
+    t.objectStore(DATA).delete(id);
+    t.objectStore(META).delete(id);
+  });
 }
 
 // --- Monad library: shared by every document on this device ---------------

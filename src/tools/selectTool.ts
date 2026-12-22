@@ -205,8 +205,11 @@ export const selectTool: Tool = {
 
   cancel() {
     if (drag && drag.kind !== "marquee") useDocStore.getState().cancelGesture();
+    if (copiedFrom) useDocStore.getState().select(copiedFrom);
     useOverlay.getState().set({ marquee: null });
+    copiedFrom = null;
     drag = null;
+    base = null;
   },
 };
 
