@@ -34,6 +34,11 @@ Select something and a small bar appears beside it. Everything on it works with 
 
 You can also drag straight off the Move or Copy button.
 
+## Finding your way around
+
+- The app opens on your work in progress, or on the start screen when there is none: a blank canvas, a file, a ready-made ring, or any saved design. **Home** brings it back.
+- Tools are on the left. On the right, filing tabs open **Monads**, **Layers**, **Style** (color, repeats, motion) and **Document**. Tap the open tab to close it.
+
 ## Dragging things in
 
 - **From the Monads panel**: with a finger or the Pencil, pull a picture sideways, or hold it a moment and drag any way. Swiping up and down scrolls. With a mouse, just drag.

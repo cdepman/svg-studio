@@ -9,7 +9,7 @@ import { embedDoc, extractDoc } from "../io/studioSvg";
 import { autoGroup } from "../io/autoGroup";
 import { pickFiles, safeName, saveFile } from "../io/files";
 import { saveDoc, rememberCurrent } from "../io/persist";
-import { newDoc, newGroup } from "../model/defaults";
+import { newDoc, newGroup, newInstance, newModifier } from "../model/defaults";
 import { chain, scale, translate } from "../model/matrix";
 import { listBounds } from "../model/bounds";
 import { moveNodeBy } from "../model/modifiers";
@@ -83,7 +83,7 @@ export async function openAsNew(doc: Doc) {
   useDocStore.getState().load(id, doc);
   rememberCurrent(id);
   useUiStore.getState().requestFit();
-  useUiStore.getState().togglePanel("galleryOpen", false);
+  useUiStore.getState().setGalleryOpen(false);
 }
 
 /** Place an SVG file's artwork into the current document as one group, fitted to the artboard. */
@@ -282,4 +282,33 @@ export function starterItem(name: string): Promise<LibraryItem | null> {
     starterItems.set(name, p);
   }
   return p;
+}
+
+// --- Ready-made rings, to begin a design from -------------------------------
+
+/** Starter motifs that make a good ring as they are. */
+export const RING_STARTERS = ["jelly", "claw", "flowers-grouped-15", "mane", "flowers-grouped-26", "mantis-ball"];
+
+/** The motif as petals around the middle of the artboard: one live monad with a radial repeat. */
+export function ringOf(item: LibraryItem, doc: Pick<Doc, "width" | "height">, monadId = item.monad.id): SceneNode {
+  const box = listBounds({ ...newDoc(), monads: [item.monad, ...item.deps] }, item.monad.children) ?? { x: -50, y: -50, w: 100, h: 100 };
+  const board = Math.min(doc.width, doc.height);
+  const center = { x: doc.width / 2, y: doc.height / 2 };
+  const n = newInstance(monadId, item.name, chain(translate(-box.x - box.w / 2, -box.y - box.h), scale((board * 0.42) / Math.max(box.w, box.h)), translate(center.x, center.y - board * 0.02)));
+  const radial = newModifier("radial", { center, w: box.w, h: box.h });
+  return { ...n, modifiers: [{ ...radial, center } as typeof radial] };
+}
+
+export function ringDoc(item: LibraryItem, name = item.name): Doc {
+  const doc = newDoc(name);
+  return { ...doc, monads: [item.monad, ...item.deps], children: [ringOf(item, doc)] };
+}
+
+/** Put the ring in the open design as one undo step, selected and ready to adjust. */
+export function addRing(item: LibraryItem) {
+  const ds = useDocStore.getState();
+  const known = ds.doc.monads.find((m) => m.starter && m.starter === item.monad.starter);
+  const node = ringOf(item, ds.doc, known?.id);
+  ds.commit((d) => ({ ...d, monads: known ? d.monads : [...d.monads, ...monadsToAdd(d, item)], children: [...d.children, node] }));
+  ds.select([node.id]);
 }

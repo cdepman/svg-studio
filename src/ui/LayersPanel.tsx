@@ -1,4 +1,4 @@
-// Left panel: the layer tree, front on top.
+// Layers tab: the layer tree, front on top.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
 import { isAdding, useUiStore } from "../store/uiStore";
@@ -225,9 +225,9 @@ function LayerTree() {
 
 export function LayersPanel() {
   return (
-    <aside className="layers-panel">
+    <>
       <PanelHead title="Layers" />
       <LayerTree />
-    </aside>
+    </>
   );
 }

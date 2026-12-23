@@ -33,7 +33,7 @@ export function SaveToGithub() {
         const doc = await loadDoc(docId);
         if (doc) ds.load(docId, doc);
       }
-      if (r.conflicts) ui.showToast("It changed on GitHub too, so both versions were kept. Check the gallery.");
+      if (r.conflicts) ui.showToast("It changed on GitHub too, so both versions were kept. Look on the Home screen.");
       else ui.showToast(r.pushed ? "Saved to GitHub." : "Already saved: GitHub has this version.");
     } catch (e) {
       ui.showToast(`Couldn't save to GitHub: ${(e as Error).message}`);
@@ -45,7 +45,7 @@ export function SaveToGithub() {
   const press = () => {
     const ui = useUiStore.getState();
     if (!loadConfig()) {
-      ui.togglePanel("galleryOpen", true);
+      ui.setGalleryOpen(true);
       ui.showToast("Connect GitHub first: choose Sync with GitHub here.");
       return;
     }

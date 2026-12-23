@@ -111,6 +111,12 @@ export const Icon = {
       <path d="M12 5v14M5 12h14" />
     </I>
   ),
+  page: () => (
+    <I>
+      <path d="M6 3h8l4 4v14H6z" />
+      <path d="M14 3v4h4" />
+    </I>
+  ),
   more: () => (
     <I>
       <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />

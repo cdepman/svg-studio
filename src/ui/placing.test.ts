@@ -7,7 +7,7 @@ import { listBounds, placeScale } from "../model/bounds";
 import { itemFromSelection } from "../io/library";
 import { exportSvg } from "../io/exportSvg";
 import { embedDoc } from "../io/studioSvg";
-import { itemFromFile, placeDroppedFiles, placeItem } from "./fileActions";
+import { addRing, itemFromFile, placeDroppedFiles, placeItem } from "./fileActions";
 
 const ds = () => useDocStore.getState();
 const middle = () => {
@@ -105,5 +105,21 @@ describe("making a monad from a ring", () => {
     expect(middle().x).toBeCloseTo(before.x);
     expect(middle().y).toBeCloseTo(before.y);
     expect(middle().w).toBeCloseTo(before.w);
+  });
+});
+
+describe("starting from a ring", () => {
+  it("adds one live ring around the middle of the artboard, in one undo step", () => {
+    const n = dot(300, 300, 90);
+    addRing(itemFromSelection({ ...newDoc(), children: [n] }, [n], [n.id])!);
+    expect(ds().doc.children).toHaveLength(1);
+    expect(ds().doc.children[0].modifiers[0].kind).toBe("radial");
+    expect(middle().x).toBeCloseTo(1000);
+    expect(middle().y).toBeCloseTo(1000);
+    expect(middle().w).toBeLessThan(2000);
+    expect(ds().selection).toEqual([ds().doc.children[0].id]);
+    ds().undo();
+    expect(ds().doc.children).toHaveLength(0);
+    expect(ds().doc.monads).toHaveLength(0);
   });
 });

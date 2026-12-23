@@ -25,13 +25,13 @@ export function Section({ title, children, right, defaultOpen = true }: { title:
   );
 }
 
-/** Title row of a left panel, with a way to close it. */
+/** Title row of a panel, with a way to close it. */
 export function PanelHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="panel-head">
       <h2>{title}</h2>
       {children}
-      <button className="mini" title={`Close ${title}`} onClick={() => useUiStore.getState().togglePanel("layersOpen", false)}>
+      <button className="mini" title={`Close ${title}`} onClick={() => useUiStore.getState().setPanel(null)}>
         <Icon.close />
       </button>
     </header>

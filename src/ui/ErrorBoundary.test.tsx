@@ -30,6 +30,7 @@ function start() {
 
 beforeEach(async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   vi.spyOn(console, "error").mockImplementation(() => {});
   useUiStore.setState({ galleryOpen: false, booted: false });
   await saveDoc("good", newDoc("Good"), "<svg/>");
@@ -47,8 +48,8 @@ describe("crash screen", () => {
   it("gets from a design that crashes on open to another one, leaving no blank design behind", async () => {
     rememberCurrent("broken");
     start();
-    await vi.waitFor(() => expect(button("Go to gallery")).toBeTruthy());
-    button("Go to gallery").click();
+    await vi.waitFor(() => expect(button("Go to Home")).toBeTruthy());
+    button("Go to Home").click();
     await vi.waitFor(() => expect(button("Open Good")).toBeTruthy());
     expect(currentDocId()).toBeNull();
     expect(useUiStore.getState().toast).toBeNull(); // no false "couldn't save" warning
@@ -68,9 +69,9 @@ describe("crash screen", () => {
     useDocStore.getState().commit((d) => ({ ...d, name: "Edited" }));
     // Something other than the design breaks the screen, before the autosave delay is up.
     useUiStore.setState({ toast: {} as string });
-    await vi.waitFor(() => expect(button("Go to gallery")).toBeTruthy());
+    await vi.waitFor(() => expect(button("Go to Home")).toBeTruthy());
     useUiStore.setState({ toast: null });
-    button("Go to gallery").click();
+    button("Go to Home").click();
     await vi.waitFor(async () => expect((await loadDoc("good"))?.name).toBe("Edited"));
   });
 });

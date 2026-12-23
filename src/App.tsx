@@ -1,16 +1,13 @@
 import { useEffect } from "react";
 import { Canvas } from "./canvas/Canvas";
 import { ContextBar, EmptyCanvas, ScopeBanner, ToolRail, TopBar } from "./ui/Chrome";
-import { LayersPanel } from "./ui/LayersPanel";
-import { MonadsPanel } from "./ui/MonadsPanel";
+import { SidePanel } from "./ui/SidePanel";
 import { FileDrop } from "./ui/FileDrop";
 import { PlacingGhost, usePlacing } from "./ui/placing";
-import { Inspector } from "./ui/Inspector";
 import { Gallery } from "./ui/Gallery";
 import { useDocStore } from "./store/docStore";
-import { panelsOverlay, useUiStore } from "./store/uiStore";
-import { currentDocId, loadDoc, rememberCurrent, requestPersistence, saveDoc } from "./io/persist";
-import { thumbnailSvg } from "./io/exportSvg";
+import { useUiStore } from "./store/uiStore";
+import { currentDocId, loadDoc, requestPersistence } from "./io/persist";
 import { finishPen, penInProgress, penUndo } from "./tools/penTool";
 import { saveCurrent } from "./io/saveCurrent";
 import { deleteAnchor, nudgeAnchors } from "./tools/directTool";
@@ -24,11 +21,8 @@ function useBoot() {
       const id = currentDocId();
       const doc = id ? await loadDoc(id).catch(() => null) : null;
       if (id && doc) useDocStore.getState().load(id, doc);
-      else {
-        const s = useDocStore.getState();
-        await saveDoc(s.docId, s.doc, thumbnailSvg(s.doc));
-        rememberCurrent(s.docId);
-      }
+      // Work in progress reopens as it was; with nothing drawn yet, begin at the start screen.
+      if (!doc?.children.length) useUiStore.getState().setGalleryOpen(true);
       useUiStore.getState().requestFit();
       requestPersistence();
     })().finally(() => useUiStore.getState().setBooted(true));
@@ -147,26 +141,10 @@ function useShortcuts() {
   }, []);
 }
 
-/** Turned to portrait with both side panels open, they would cover the canvas: keep the left one. */
-function useOnePanelWhenNarrow() {
-  useEffect(() => {
-    const fit = () => {
-      const ui = useUiStore.getState();
-      if (panelsOverlay() && ui.layersOpen && ui.inspectorOpen) ui.togglePanel("inspectorOpen", false);
-    };
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, []);
-}
-
 export function App() {
   useBoot();
   useAutosave();
   useShortcuts();
-  useOnePanelWhenNarrow();
-  const layersOpen = useUiStore((s) => s.layersOpen);
-  const leftTab = useUiStore((s) => s.settings.leftTab);
-  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const placing = usePlacing((s) => !!s.piece && s.out);
   const toast = useUiStore((s) => s.toast);
   return (
@@ -174,7 +152,6 @@ export function App() {
       <TopBar />
       <div className="workspace">
         <ToolRail />
-        {layersOpen && (leftTab === "monads" ? <MonadsPanel /> : <LayersPanel />)}
         <main className="stage">
           <Canvas />
           <EmptyCanvas />
@@ -183,7 +160,7 @@ export function App() {
             <ContextBar />
           </div>
         </main>
-        {inspectorOpen && <Inspector />}
+        <SidePanel />
       </div>
       <Gallery />
       <PlacingGhost />

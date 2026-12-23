@@ -113,19 +113,17 @@ export function Canvas() {
     const s = useDocStore.getState();
     const content = listBounds(s.doc, scopeChildren(s.doc, s.scope));
     const box = s.scope.kind === "doc" ? { x: 0, y: 0, w: s.doc.width, h: s.doc.height } : content ?? { x: -200, y: -200, w: 400, h: 400 };
-    const cover = panelCover(useUiStore.getState());
-    const v = fitViewport(box, r.width - cover.l - cover.r, r.height);
-    fitted.current = { ...v, x: v.x + cover.l };
+    const cover = panelCover(useUiStore.getState().panel);
+    fitted.current = fitViewport(box, r.width - cover, r.height);
     useUiStore.getState().setViewport(fitted.current);
   }, [fitRequest]);
 
-  // In portrait a panel covers part of the canvas without resizing it: keep a fitted view in the clear part.
-  const layersOpen = useUiStore((s) => s.layersOpen);
-  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  // On a narrow screen the panel covers part of the canvas without resizing it: keep a fitted view in the clear part.
+  const panelOpen = useUiStore((s) => !!s.panel);
   useEffect(() => {
     const ui = useUiStore.getState();
     if (panelsOverlay() && fitted.current && ui.viewport === fitted.current) ui.requestFit();
-  }, [layersOpen, inspectorOpen]);
+  }, [panelOpen]);
 
   // --- input
   const pointers = useRef(new Map<number, PointerRec>());

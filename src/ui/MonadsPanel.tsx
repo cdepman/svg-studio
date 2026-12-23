@@ -1,4 +1,4 @@
-// Left panel: every monad as a picture. Drag one onto the canvas, or tap to place it.
+// Monads tab: every monad as a picture. Drag one onto the canvas, or tap to place it.
 // Shows this design's monads, the library shared by all designs, and the starter motifs.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
@@ -143,7 +143,7 @@ function LibraryOptions({ item, onClose }: { item: LibraryItem; onClose: () => v
 }
 
 export function MonadsPanel() {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useNoScrollWhilePlacing(ref);
   const monads = useDocStore((s) => s.doc.monads);
   const scope = useDocStore((s) => s.scope);
@@ -168,7 +168,7 @@ export function MonadsPanel() {
   const toggle = (id: string) => setOpenId(openId === id ? null : id);
 
   return (
-    <aside className="layers-panel monads-panel" ref={ref}>
+    <div className="monads-panel" ref={ref}>
       <PanelHead title="Monads">
         <button className="mini" title="Add monads from .svg or .ai files" onClick={() => void monadsFromSvgFile()}>
           <Icon.plus />
@@ -228,6 +228,6 @@ export function MonadsPanel() {
       </div>
       {openMonad && <DocMonadOptions key={openMonad.id} monad={openMonad} onClose={() => setOpenId(null)} />}
       {!openMonad && openItem && <LibraryOptions key={openItem.id} item={openItem} onClose={() => setOpenId(null)} />}
-    </aside>
+    </div>
   );
 }

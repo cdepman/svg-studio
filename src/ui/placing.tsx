@@ -54,8 +54,8 @@ export function placePiece(piece: Piece, at: Pt): boolean {
 export function placeInView(piece: Piece) {
   const r = canvasRect();
   if (!r) return;
-  const cover = panelCover(useUiStore.getState());
-  const at = clientToWorld(r.left + cover.l + (r.width - cover.l - cover.r) / 2, r.top + r.height / 2);
+  const cover = panelCover(useUiStore.getState().panel);
+  const at = clientToWorld(r.left + (r.width - cover) / 2, r.top + r.height / 2);
   const step = 36 / useUiStore.getState().viewport.k;
   const taps = tapOffset(at);
   placePiece(piece, { x: at.x + taps * step, y: at.y + taps * step });
@@ -82,7 +82,7 @@ export function useDragToPlace(piece: Piece | null) {
     const from = { x: e.clientX, y: e.clientY };
     let last = from;
     let live = false;
-    const panel = el.closest(".layers-panel");
+    const panel = el.closest(".panel");
     const mouse = e.pointerType === "mouse";
 
     const show = (x: number, y: number) => {

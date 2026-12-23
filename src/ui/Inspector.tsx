@@ -1,11 +1,11 @@
-// Right-hand inspector: appearance, repeat modifiers and motion for the
-// selection, or document settings when nothing is selected.
+// Style tab: appearance, repeat modifiers and motion for the selection.
+// Document tab: name, size and background.
 import { useMemo } from "react";
 import { useDocStore } from "../store/docStore";
 import type { Doc, EchoModifier, EchoMotion, GradientStop, MirrorModifier, Modifier, ModifierKind, Motion, Paint, PathNode, RadialModifier, ScatterModifier, SceneNode } from "../model/types";
 import { findNode, scopeChildren, walk } from "../model/tree";
 import { updateInScope } from "../store/sceneOps";
-import { DocColor, DocSlider, Section, Segmented, Toggle, IconButton } from "./controls";
+import { DocColor, DocSlider, Section, Segmented, Toggle, IconButton, PanelHead } from "./controls";
 import { Icon } from "./icons";
 import { defaultEchoMotion, defaultMotion } from "../model/defaults";
 import { countCopies } from "../model/modifiers";
@@ -383,10 +383,12 @@ function MotionSection({ node }: { node: SceneNode }) {
   );
 }
 
-function DocumentSection() {
+export function DocumentPanel() {
   const doc = useDocStore((s) => s.doc);
   return (
-    <Section title="Document">
+    <>
+      <PanelHead title="Document" />
+      <div className="section-body">
       <label className="field">
         <span>Name</span>
         <input value={doc.name} onChange={(e) => useDocStore.getState().commit((d) => ({ ...d, name: e.target.value }), "rename")} />
@@ -398,13 +400,13 @@ function DocumentSection() {
         <DocColor value={doc.background ?? "#ffffff"} apply={(d, c) => ({ ...d, background: c })} title="Artboard background color" />
         <Toggle label="" ariaLabel="Show background" value={doc.background !== null} onChange={(v) => useDocStore.getState().commit((d) => ({ ...d, background: v ? "#1d1f2b" : null }))} />
       </div>
-      <p className="hint">Select a shape to edit its color, repeats and motion. Draw with the Pencil; pinch with two fingers to zoom; tap with two fingers to undo.</p>
       <p className="hint">Version: {new Date(__APP_BUILD__).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
-    </Section>
+      </div>
+    </>
   );
 }
 
-export function Inspector() {
+export function StylePanel() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const selection = useDocStore((s) => s.selection);
@@ -413,9 +415,10 @@ export function Inspector() {
 
   if (!selected.length) {
     return (
-      <div className="inspector">
-        <DocumentSection />
-      </div>
+      <>
+        <PanelHead title="Style" />
+        <p className="empty">Select something on the canvas to change its color, repeat it around a center, or set it moving.</p>
+      </>
     );
   }
 
@@ -428,7 +431,7 @@ export function Inspector() {
   const ids = selection;
 
   return (
-    <div className="inspector">
+    <>
       <div className="insp-title">
         {single ? (
           <input
@@ -472,6 +475,6 @@ export function Inspector() {
           format={(v) => `${Math.round(v)}%`}
         />
       </Section>
-    </div>
+    </>
   );
 }

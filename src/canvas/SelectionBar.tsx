@@ -59,8 +59,7 @@ export function SelectionBar({ size, hasPuck }: { size: { w: number; h: number }
   const vp = useUiStore((s) => s.viewport);
   const action = useUiStore((s) => s.selAction);
   const settings = useUiStore((s) => s.settings);
-  const layersOpen = useUiStore((s) => s.layersOpen);
-  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  const panel = useUiStore((s) => s.panel);
   const dragging = useOverlay((s) => s.dragging);
   const setAction = useUiStore((s) => s.setSelAction);
 
@@ -75,12 +74,11 @@ export function SelectionBar({ size, hasPuck }: { size: { w: number; h: number }
   const f: Rect = { x: frame.x * vp.k + vp.x, y: frame.y * vp.k + vp.y, w: frame.w * vp.k, h: frame.h * vp.k };
   if (!hits(f, { x: 0, y: 0, ...size })) return null;
 
-  // In portrait the side panels lie over the canvas (see .layers-panel in styles.css).
-  const { l, r } = panelCover({ layersOpen, inspectorOpen });
+  const r = panelCover(panel);
   const bar = action === "order" ? BAR_ORDER : BAR;
-  const roomy = size.w - l - r >= bar.w + EDGE * 2;
+  const roomy = size.w - r >= bar.w + EDGE * 2;
   const top = scope.kind === "monad" ? 112 : 60; // the action bar, and the "Editing monad" banner above it
-  const area = { x: roomy ? l : 0, y: top, w: roomy ? size.w - l - r : size.w, h: size.h - top };
+  const area = { x: 0, y: top, w: roomy ? size.w - r : size.w, h: size.h - top };
 
   const avoid: Rect[] = modifierHandles(doc, selection).map((h) => ({ x: h.p.x * vp.k + vp.x - 18, y: h.p.y * vp.k + vp.y - 18, w: 36, h: 36 }));
   if (hasPuck) avoid.push({ x: settings.puckX * size.w, y: settings.puckY * size.h, w: PUCK_SIZE, h: PUCK_SIZE });
