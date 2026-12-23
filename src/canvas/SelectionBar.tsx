@@ -12,7 +12,7 @@ import { useOverlay, type ToolEvent } from "../tools/types";
 import { scopeChildren, withScopeChildren, type ZMove } from "../model/tree";
 import { placeInStack, stackOf, type Stack } from "../model/stack";
 import { Icon } from "../ui/icons";
-import { PUCK_SIZE } from "./ModifierPuck";
+import { clampPuck, PUCK_SIZE } from "./ModifierPuck";
 
 const BAR = { w: 248, h: 60 };
 const BAR_ORDER = { w: 312, h: 124 };
@@ -81,7 +81,7 @@ export function SelectionBar({ size, hasPuck }: { size: { w: number; h: number }
   const area = { x: 0, y: top, w: roomy ? size.w - r : size.w, h: size.h - top };
 
   const avoid: Rect[] = modifierHandles(doc, selection).map((h) => ({ x: h.p.x * vp.k + vp.x - 18, y: h.p.y * vp.k + vp.y - 18, w: 36, h: 36 }));
-  if (hasPuck) avoid.push({ x: settings.puckX * size.w, y: settings.puckY * size.h, w: PUCK_SIZE, h: PUCK_SIZE });
+  if (hasPuck) avoid.push({ x: clampPuck(settings.puckX * size.w, size.w), y: clampPuck(settings.puckY * size.h, size.h), w: PUCK_SIZE, h: PUCK_SIZE });
   const pos = placeBar(f, bar, area, avoid);
 
   return (
@@ -185,7 +185,7 @@ function DragButton({ kind, label, icon }: { kind: "move" | "copy"; label: strin
   );
 }
 
-function OrderControl() {
+export function OrderControl() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const selection = useDocStore((s) => s.selection);
@@ -204,19 +204,34 @@ function OrderControl() {
   const n = stack?.others.length ?? 0;
   const at = stack?.position ?? 0;
 
-  const goTo = (position: number, z: ZMove) => {
+  const goTo = (position: number, z: ZMove, run?: string) => {
     const ds = useDocStore.getState();
     if (!stack) return ds.zOrder(z); // layers from several groups: each moves within its own
-    ds.commit((d) => withScopeChildren(d, ds.scope, placeInStack(scopeChildren(d, ds.scope), stack, position)));
+    ds.commit((d) => withScopeChildren(d, ds.scope, placeInStack(scopeChildren(d, ds.scope), stack, position)), run);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const to = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: n }[e.key];
+    if (to === undefined) return;
+    // The app's own arrow keys would nudge the artwork as well.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!drag.current) goTo(Math.max(0, Math.min(n, to)), "forward", "order");
   };
 
   const slideTo = (clientX: number) => {
-    const s = drag.current!.stack;
     const r = track.current!.getBoundingClientRect();
     const t = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     const ds = useDocStore.getState();
-    // Undo may have closed the step mid-drag: start a new one.
-    if (!ds.gestureBase) ds.beginGesture();
+    // Undo may have closed the step mid-drag: start a new one, from the layers as they are now.
+    if (!ds.gestureBase) {
+      const now = stackOf(ds.doc, scopeChildren(ds.doc, ds.scope), ds.selection);
+      if (!now) return;
+      drag.current!.stack = now;
+      ds.beginGesture();
+    }
+    const s = drag.current!.stack;
     const position = Math.round(t * s.others.length);
     ds.live((d) => (position === s.position ? d : withScopeChildren(d, ds.scope, placeInStack(scopeChildren(d, ds.scope), s, position))));
   };
@@ -229,6 +244,7 @@ function OrderControl() {
 
   const pct = n ? (at / n) * 100 : 50;
   const lone = !stack && selection.length === 1;
+  const where = at === 0 ? "At the back" : at === n ? "In front" : `In front of ${at} of ${n}`;
   return (
     <div className="sel-order">
       <button title="One layer back" disabled={lone || (!!stack && at === 0)} onClick={() => goTo(at - 1, "backward")}>
@@ -243,6 +259,9 @@ function OrderControl() {
           aria-valuemin={0}
           aria-valuemax={n}
           aria-valuenow={at}
+          aria-valuetext={where}
+          tabIndex={0}
+          onKeyDown={onKey}
           onPointerDown={(e) => {
             if (drag.current || e.button !== 0) return;
             try {
@@ -261,7 +280,7 @@ function OrderControl() {
             {n <= 16 && Array.from({ length: n + 1 }, (_, i) => <i key={i} style={{ left: `${(i / n) * 100}%` }} />)}
             <b style={{ left: `${pct}%` }} />
           </div>
-          <em>{at === 0 ? "At the back" : at === n ? "In front" : `In front of ${at} of ${n}`}</em>
+          <em>{where}</em>
         </div>
       ) : (
         <span className="sel-note">{lone ? "The only layer here" : "Each layer moves within its own group"}</span>

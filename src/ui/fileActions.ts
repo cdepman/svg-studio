@@ -153,7 +153,7 @@ export async function exportPngFile() {
   const doc = useDocStore.getState().doc;
   try {
     toast("Rendering PNG…");
-    const blob = await exportPng(doc, Math.min(6000, Math.max(2000, doc.width * 2)));
+    const blob = await exportPng(doc);
     await saveFile(blob, `${safeName(doc.name)}.png`);
   } catch (e) {
     toast(`PNG export failed: ${(e as Error).message}`);
@@ -278,7 +278,10 @@ export function starterItem(name: string): Promise<LibraryItem | null> {
       const s = STARTER_SIZE / Math.max(b.w, b.h, 1);
       const item = itemFromNodes([newGroup(r.nodes, starterLabel(name), scale(s))], starterLabel(name));
       return { ...item, id: `starter:${name}`, monad: { ...item.monad, starter: name } };
-    })().catch(() => null);
+    })().catch(() => {
+      starterItems.delete(name); // offline, say: try again next time
+      return null;
+    });
     starterItems.set(name, p);
   }
   return p;

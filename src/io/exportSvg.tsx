@@ -35,8 +35,22 @@ export function thumbnailSvg(doc: Doc): string {
   return exportSvg({ ...doc, background: doc.background ?? "#ffffff" }, { animated: false, background: true, width: 240 });
 }
 
-/** Rasterize to PNG at a given pixel width (static frame). */
-export async function exportPng(doc: Doc, width = 3000): Promise<Blob> {
+/** iPad and iPhone Safari can't draw a canvas with more pixels than this: it comes out blank or fails. */
+const TOUCH_MAX_PIXELS = 4096 * 4096;
+
+/** iPads say they are Macs, but no Mac has a touch screen. */
+const isTouchApple = () => typeof navigator !== "undefined" && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+
+/** PNG size in pixels: twice the artboard, 2000 to 6000 wide, and no more pixels in all than `maxPixels`. */
+export function pngSize(doc: Pick<Doc, "width" | "height">, maxPixels = isTouchApple() ? TOUCH_MAX_PIXELS : Infinity): { width: number; height: number } {
+  const ratio = doc.height / doc.width;
+  const width = Math.max(1, Math.floor(Math.min(6000, Math.max(2000, doc.width * 2), Math.sqrt(maxPixels / ratio))));
+  // Rounding the height up could tip it back over the limit.
+  return { width, height: Math.max(1, Math.min(Math.round(width * ratio), Math.floor(maxPixels / width))) };
+}
+
+/** Rasterize to PNG at a given pixel size (static frame). */
+export async function exportPng(doc: Doc, { width, height } = pngSize(doc)): Promise<Blob> {
   const svg = exportSvg(doc, { animated: false, background: true, width });
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
@@ -46,10 +60,13 @@ export async function exportPng(doc: Doc, width = 3000): Promise<Blob> {
     await img.decode();
     const canvas = document.createElement("canvas");
     canvas.width = width;
-    canvas.height = Math.round((width / doc.width) * doc.height);
+    canvas.height = height;
     const g = canvas.getContext("2d")!;
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG encoding failed"))), "image/png"));
+    const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG encoding failed"))), "image/png"));
+    // Safari holds on to canvas memory; without this a few exports in a row can run it out.
+    canvas.width = canvas.height = 0;
+    return blob;
   } finally {
     URL.revokeObjectURL(url);
   }

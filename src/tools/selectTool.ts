@@ -28,6 +28,16 @@ let copiedFrom: string[] | null = null;
 /** A press made while the bar's Move or Copy is armed: if it turns out to be a tap, it selects as usual. */
 let armedTap: ToolEvent | null = null;
 
+// Move and Copy are armed for the layers that were selected at the time. Picking others (in the
+// layers panel, by undo, by entering a monad) turns them off, so the next drag is no surprise.
+// Dragging out a copy selects the copy itself; that is not a new pick.
+useDocStore.subscribe((s, prev) => {
+  if (copiedFrom || s.selection === prev.selection) return;
+  if (s.selection.length === prev.selection.length && s.selection.every((id) => prev.selection.includes(id))) return;
+  const { selAction, setSelAction } = useUiStore.getState();
+  if (selAction === "move" || selAction === "copy") setSelAction(null);
+});
+
 /** Start moving the selection, or a copy of it that leaves the original where it is. */
 function startMove(e: ToolEvent, copy: boolean) {
   const ds = useDocStore.getState();

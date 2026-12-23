@@ -64,4 +64,41 @@ describe("Move and Copy on the selection bar", () => {
     drag(ev(300, 300, null, "sel:copy"), 50);
     expect(xs()).toEqual([0, 50, 0]);
   });
+
+  it("turns off when other layers are picked, but not when the same ones are picked again", () => {
+    for (const action of ["move", "copy"] as const) {
+      ds().select(["a"]);
+      ui().setSelAction(action);
+      ds().select(["a"]);
+      expect(ui().selAction).toBe(action);
+      ds().select(["b"]);
+      expect(ui().selAction).toBeNull();
+    }
+  });
+
+  it("turns off when undo takes a selected layer away", () => {
+    ds().commit((d) => ({ ...d, children: [...d.children, { ...newGroup([], "c"), id: "c" }] }));
+    ds().select(["a", "c"]);
+    ui().setSelAction("move");
+    ds().undo();
+    expect(ds().selection).toEqual(["a"]);
+    expect(ui().selAction).toBeNull();
+  });
+
+  it("leaves the Order slider open while picking layers", () => {
+    ui().setSelAction("order");
+    ds().select(["b"]);
+    expect(ui().selAction).toBe("order");
+  });
+
+  it("stays on when a palm starts the copy and the Pencil takes over", () => {
+    ui().setSelAction("copy");
+    selectTool.down(ev(300, 300));
+    selectTool.move(ev(320, 300));
+    selectTool.cancel?.();
+    expect(ds().selection).toEqual(["a"]);
+    expect(ui().selAction).toBe("copy");
+    drag(ev(300, 300), 50);
+    expect(xs()).toEqual([0, 50, 0]);
+  });
 });

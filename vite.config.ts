@@ -34,6 +34,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // One starter motif is bigger than the whole app. Fetch it when its picture first shows, then keep it for offline.
+        globIgnores: ["**/flowers-grouped-27-*.js"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/flowers-grouped-27-[\w-]+\.js$/,
+            handler: "CacheFirst",
+            options: { cacheName: "large-motifs", expiration: { maxEntries: 2 } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
       devOptions: { enabled: false },

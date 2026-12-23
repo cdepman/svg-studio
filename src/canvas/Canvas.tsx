@@ -244,6 +244,12 @@ export function Canvas() {
       penDown.current = true;
       // A palm that landed first may have started a drag: the Pencil takes over from a clean slate.
       if (mode.current === "tool" && toolPointer.current !== null && toolPointer.current !== e.pointerId) activeTool().cancel?.();
+      // Forget the palm's touches too, or a finger put down after the Pencil lifts would pinch with the resting palm.
+      for (const t of touches) pointers.current.delete(t.id);
+      panStart.current = null;
+      pinch.current = null;
+      downTarget.current = null;
+      multiTap.current = null;
     }
 
     const now = performance.now();

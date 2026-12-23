@@ -21,6 +21,9 @@ const RING_IN = 26;
 const RING_OUT = 78;
 const TAP_MS = 260;
 
+/** Keeps the puck fully on the canvas along one axis, also after the canvas got smaller. */
+export const clampPuck = (v: number, max: number) => Math.max(4, Math.min(max - SIZE - 4, v));
+
 export function ModifierPuck() {
   const held = useUiStore((s) => s.modHeld);
   const alt = useUiStore((s) => s.altHeld || s.altLatched);
@@ -59,9 +62,8 @@ export function ModifierPuck() {
     };
   }, []);
 
-  const clamp = (v: number, max: number) => Math.max(4, Math.min(max - SIZE - 4, v));
-  const left = live?.x ?? clamp(px * parentSize.w, parentSize.w);
-  const top = live?.y ?? clamp(py * parentSize.h, parentSize.h);
+  const left = live?.x ?? clampPuck(px * parentSize.w, parentSize.w);
+  const top = live?.y ?? clampPuck(py * parentSize.h, parentSize.h);
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -101,8 +103,8 @@ export function ModifierPuck() {
     }
     if (s.dragging) {
       const next = {
-        x: clamp(e.clientX - s.parent.left - SIZE / 2, s.parent.width),
-        y: clamp(e.clientY - s.parent.top - SIZE / 2, s.parent.height),
+        x: clampPuck(e.clientX - s.parent.left - SIZE / 2, s.parent.width),
+        y: clampPuck(e.clientY - s.parent.top - SIZE / 2, s.parent.height),
       };
       liveRef.current = next;
       setLive(next);

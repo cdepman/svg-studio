@@ -141,6 +141,7 @@ export const useDocStore = create<DocStore>((set, get) => {
     revision: 0,
 
     load(docId, doc) {
+      lastRun = lastRunDoc = null; // don't keep the last design in memory
       set({ docId, doc, scope: { kind: "doc" }, selection: [], past: [], future: [], gestureBase: null, revision: get().revision + 1 });
     },
     newDocument() {

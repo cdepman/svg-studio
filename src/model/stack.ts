@@ -47,7 +47,8 @@ export function placeInStack(nodes: SceneNode[], stack: Stack, position: number)
   else if (p === stack.others.length) index = null;
   else {
     const loc = locate(rest, stack.others[p - 1]);
-    index = loc ? loc.index + 1 : null;
+    if (!loc) return nodes; // that layer is gone: stay put rather than jump to the front
+    index = loc.index + 1;
   }
   return insertNodes(rest, stack.parentId, index, items);
 }
