@@ -74,4 +74,10 @@ describe("thinStops", () => {
     ];
     expect(thinStops(stops).length).toBe(3);
   });
+
+  it("keeps a lone shape that fills the file instead of taking it for the background", () => {
+    const r = importSvgText('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0C80 0 100 20 100 100C20 100 0 80 0 0Z" fill="#123456"/></svg>');
+    expect(r.nodes).toHaveLength(1);
+    expect(r.background).toBeNull();
+  });
 });

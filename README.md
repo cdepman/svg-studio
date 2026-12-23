@@ -6,7 +6,7 @@ A drawing app for radial-repeat art, built for iPad and Apple Pencil. It runs in
 
 - **Draw** with the Pencil: filled shapes from a loop, pressure brush strokes, open lines, a pen tool for Bézier paths, and ellipses, rectangles, stars and polygons.
 - **Repeat** anything with a stack of modifiers: Radial (copies around a center), Echo (offset, scaled, color-ramped stacks), Mirror and Scatter. Stack them: Echo then Radial makes a ring of echo stacks. Drag the crosshair on the canvas to move a ring's center.
-- **Monads**: turn a selection into a reusable component. Place it as often as you like; editing the monad updates every copy. A starter library of motifs is under Layers > Monads.
+- **Monads**: turn a selection into a reusable component. Drag it from the Monads panel onto the canvas (or tap it) as often as you like; editing the monad updates every copy. The panel also holds your library and a set of starter motifs.
 - **Shape operations**: unite, minus front, intersect, exclude, divide, compound paths.
 - **Motion**: spin the whole ring, spin each copy, radiate outward, pulse, ripple around the ring. Export as an animated SVG that plays in any browser.
 - **Import and export**: open or place SVGs, export still or animated SVG, PNG, and `.rrs` project files. Documents from the first version of the app can be brought over from the gallery.
@@ -33,6 +33,11 @@ Select something and a small bar appears beside it. Everything on it works with 
 - **Delete**.
 
 You can also drag straight off the Move or Copy button.
+
+## Dragging things in
+
+- **From the Monads panel**: with a finger or the Pencil, pull a picture sideways, or hold it a moment and drag any way. Swiping up and down scrolls. With a mouse, just drag.
+- **From Finder or Files**: drop an `.svg` or `.ai` on the canvas and it lands there as a monad. Drop it on the Monads panel to add it without placing. A `.rrs` project opens.
 
 ## Bringing in Illustrator files
 

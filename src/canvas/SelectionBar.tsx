@@ -6,7 +6,7 @@
 // Pencil, finger and mouse, and hides while something is being dragged.
 import { useEffect, useMemo, useRef } from "react";
 import { useDocStore } from "../store/docStore";
-import { useUiStore } from "../store/uiStore";
+import { panelCover, useUiStore } from "../store/uiStore";
 import { selectionFrame, selectTool, modifierHandles } from "../tools/selectTool";
 import { useOverlay, type ToolEvent } from "../tools/types";
 import { scopeChildren, withScopeChildren, type ZMove } from "../model/tree";
@@ -76,12 +76,10 @@ export function SelectionBar({ size, hasPuck }: { size: { w: number; h: number }
   if (!hits(f, { x: 0, y: 0, ...size })) return null;
 
   // In portrait the side panels lie over the canvas (see .layers-panel in styles.css).
-  const over = typeof window !== "undefined" && window.innerWidth <= 1000;
-  const l = over && layersOpen ? 270 : 0;
-  const r = over && inspectorOpen ? 320 : 0;
+  const { l, r } = panelCover({ layersOpen, inspectorOpen });
   const bar = action === "order" ? BAR_ORDER : BAR;
   const roomy = size.w - l - r >= bar.w + EDGE * 2;
-  const top = scope.kind === "monad" ? 52 : 0; // the "Editing monad" banner
+  const top = scope.kind === "monad" ? 112 : 60; // the action bar, and the "Editing monad" banner above it
   const area = { x: roomy ? l : 0, y: top, w: roomy ? size.w - l - r : size.w, h: size.h - top };
 
   const avoid: Rect[] = modifierHandles(doc, selection).map((h) => ({ x: h.p.x * vp.k + vp.x - 18, y: h.p.y * vp.k + vp.y - 18, w: 36, h: 36 }));

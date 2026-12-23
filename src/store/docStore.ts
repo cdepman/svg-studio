@@ -29,8 +29,9 @@ import {
   worldMatrix,
   type ZMove,
 } from "../model/tree";
-import { baseBounds, listBounds } from "../model/bounds";
-import { invert, multiply, translate } from "../model/matrix";
+import { moveNodeBy } from "../model/modifiers";
+import { baseBounds, listBounds, placeScale } from "../model/bounds";
+import { chain, invert, multiply, scale, translate } from "../model/matrix";
 import { boxCenter, transformPaths } from "../model/pathGeom";
 import { booleanOp, type BooleanOp } from "../geometry/paperOps";
 import { uid } from "../model/ids";
@@ -105,7 +106,11 @@ export interface DocStore {
   releaseCompound(): void;
   makeMonad(): void;
   detachInstance(): void;
-  addMonadInstance(monadId: string, at?: { x: number; y: number }): void;
+  /**
+   * Put a monad on the canvas with its middle at `at`, adding `monads` to the document first if
+   * they are missing. One undo step. False when it can't go here (a monad inside itself).
+   */
+  placeMonad(monadId: string, at: { x: number; y: number }, monads?: Monad[]): boolean;
   deleteMonad(monadId: string): void;
   renameMonad(monadId: string, name: string): void;
 }
@@ -383,17 +388,14 @@ export const useDocStore = create<DocStore>((set, get) => {
       const ids = inPaintOrder(nodes, topLevelIds(nodes, s.selection));
       if (!ids.length) return;
       const items = ids.map((id) => findNode(nodes, id)!);
-      const world = items.map((n) => ({ n, m: worldMatrix(nodes, n.id) }));
-      const b = listBounds(
-        s.doc,
-        world.map(({ n, m }) => ({ ...n, transform: m }))
-      );
+      const world = items.map((n) => moveNodeBy(n, parentMatrix(nodes, n.id)));
+      const b = listBounds(s.doc, world);
       const c = b ? boxCenter(b) : { x: 0, y: 0 };
       const monad: Monad = {
         id: uid("mo"),
         name: items.length === 1 ? items[0].name : "Monad",
         createdAt: Date.now(),
-        children: world.map(({ n, m }) => ({ ...n, transform: multiply(translate(-c.x, -c.y), m) })),
+        children: world.map((n) => moveNodeBy(n, translate(-c.x, -c.y))),
       };
       const anchorId = ids[ids.length - 1];
       const loc = locate(nodes, anchorId)!;
@@ -421,13 +423,20 @@ export const useDocStore = create<DocStore>((set, get) => {
       }
       if (sel.length) edit(() => next, sel);
     },
-    addMonadInstance(monadId, at) {
+    placeMonad(monadId, at, monads = []) {
       const s = get();
-      const m = findMonad(s.doc, monadId);
-      if (!m) return;
-      if (s.scope.kind === "monad" && (s.scope.monadId === monadId || referencedMonads(s.doc, m.children).has(s.scope.monadId))) return;
-      const p = at ?? { x: s.doc.width / 2, y: s.doc.height / 2 };
-      get().addNodes([newInstance(monadId, m.name, translate(p.x, p.y))]);
+      const have = new Set(s.doc.monads.map((m) => m.id));
+      const add = monads.filter((m) => !have.has(m.id));
+      const doc = add.length ? { ...s.doc, monads: [...s.doc.monads, ...add] } : s.doc;
+      const m = findMonad(doc, monadId);
+      if (!m) return false;
+      if (s.scope.kind === "monad" && (s.scope.monadId === monadId || referencedMonads(doc, m.children).has(s.scope.monadId))) return false;
+      const box = listBounds(doc, m.children);
+      const c = box ? boxCenter(box) : { x: 0, y: 0 };
+      const inst = newInstance(monadId, m.name, chain(translate(-c.x, -c.y), scale(placeScale(box, doc)), translate(at.x, at.y)));
+      get().commit(() => withScopeChildren(doc, s.scope, insertNodes(scopeChildren(doc, s.scope), null, null, [inst])));
+      set({ selection: [inst.id] });
+      return true;
     },
     deleteMonad(monadId) {
       const s = get();

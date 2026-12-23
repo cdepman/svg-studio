@@ -254,6 +254,8 @@ export interface Monad {
   name: string;
   children: SceneNode[];
   createdAt: number;
+  /** Name of the bundled starter motif it came from, so placing the motif again reuses it. */
+  starter?: string;
 }
 
 export interface Doc {

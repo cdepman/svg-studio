@@ -1,7 +1,7 @@
 // Modifier expansion: turn a node plus its modifier stack into a list of copies.
 // Pure and unit-tested. Every modifier works in the node's PARENT space, and a
 // later modifier wraps the earlier ones: copy matrix = M_last ∘ … ∘ M_first.
-import type { Mat, Modifier, Pt } from "./types";
+import type { Mat, Modifier, Pt, SceneNode } from "./types";
 import { IDENTITY, apply, chain, multiply, reflectAcross, rotate, rotateAbout, scaleAbout, translate } from "./matrix";
 import type { Box } from "./pathGeom";
 import { boxCenter } from "./pathGeom";
@@ -198,4 +198,9 @@ export function transformModifiers(mods: Modifier[], M: Mat): Modifier[] {
         return { ...m, center: apply(M, m.center), innerRadius: m.innerRadius * s, outerRadius: m.outerRadius * s };
     }
   });
+}
+
+/** Move a node by `M` in its parent's space, taking the centers of its repeats along. */
+export function moveNodeBy<N extends SceneNode>(n: N, M: Mat): N {
+  return { ...n, transform: chain(n.transform, M), modifiers: transformModifiers(n.modifiers, M) };
 }

@@ -12,9 +12,12 @@ import { saveDoc, rememberCurrent } from "../io/persist";
 import { newDoc, newGroup } from "../model/defaults";
 import { chain, scale, translate } from "../model/matrix";
 import { listBounds } from "../model/bounds";
+import { moveNodeBy } from "../model/modifiers";
 import { boxCenter } from "../model/pathGeom";
 import { uid } from "../model/ids";
-import type { Doc, Monad, SceneNode } from "../model/types";
+import type { Doc, Monad, Pt, SceneNode } from "../model/types";
+import { monadsToAdd, parseLibraryItemSvg, type LibraryItem } from "../io/library";
+import { finishPen, penInProgress } from "../tools/penTool";
 
 function toast(m: string) {
   useUiStore.getState().showToast(m);
@@ -50,7 +53,10 @@ const ARTWORK = ".svg,.ai,image/svg+xml,application/illustrator,application/post
 
 export async function openDocumentFile() {
   const [f] = await pickFiles(`.rrs,.json,application/json,${ARTWORK}`);
-  if (!f) return;
+  if (f) await openFile(f);
+}
+
+export async function openFile(f: File) {
   try {
     if (isAi(f)) return await openAsNew(docFromAiBytes(new Uint8Array(await f.arrayBuffer()), f.name));
     const text = await readText(f);
@@ -111,11 +117,11 @@ export function placeNodes(nodes: SceneNode[], name: string, fraction = 0.5) {
 export function addMonadsFromNodes(nodes: SceneNode[], baseName: string): number {
   const ds = useDocStore.getState();
   const made: Monad[] = [];
-  const pieces = nodes.length === 1 && nodes[0].type === "group" && nodes[0].children.length > 1 ? nodes[0].children.map((c) => ({ ...c, transform: chain(c.transform, nodes[0].transform) })) : nodes;
+  const pieces = nodes.length === 1 && nodes[0].type === "group" && nodes[0].children.length > 1 ? nodes[0].children.map((c) => moveNodeBy(c, nodes[0].transform)) : nodes;
   pieces.forEach((n, i) => {
     const b = listBounds(ds.doc, [n]);
     const c = b ? boxCenter(b) : { x: 0, y: 0 };
-    made.push({ id: uid("mo"), name: pieces.length > 1 ? `${baseName} ${i + 1}` : baseName, createdAt: Date.now(), children: [{ ...n, transform: chain(n.transform, translate(-c.x, -c.y)) }] });
+    made.push({ id: uid("mo"), name: pieces.length > 1 ? `${baseName} ${i + 1}` : baseName, createdAt: Date.now(), children: [moveNodeBy(n, translate(-c.x, -c.y))] });
   });
   ds.commit((d) => ({ ...d, monads: [...d.monads, ...made] }));
   return made.length;
@@ -132,7 +138,7 @@ export async function monadsFromSvgFile() {
       toast(`Couldn't read ${f.name}: ${(e as Error).message}`);
     }
   }
-  if (total) toast(`Added ${total} monad${total === 1 ? "" : "s"} to the library.`);
+  if (total) toast(`Added ${total} monad${total === 1 ? "" : "s"}. Drag from the Monads panel to place.`);
 }
 
 export async function exportSvgFile(animated: boolean) {
@@ -159,9 +165,91 @@ export async function exportRrsFile() {
   await saveFile(new Blob([serializeDoc(doc)], { type: "application/json" }), `${safeName(doc.name)}.rrs`);
 }
 
+/** An artwork file as one reusable monad, centered. A design saved by the studio keeps its own monads and live repeats. */
+export async function itemFromFile(f: File): Promise<LibraryItem> {
+  const name = baseName(f.name);
+  let nodes: SceneNode[];
+  let deps: Monad[] = [];
+  if (isAi(f)) nodes = (await readArtwork(f)).nodes;
+  else {
+    const text = await readText(f);
+    const lib = parseLibraryItemSvg(text);
+    if (lib) return lib;
+    const saved = extractDoc(text);
+    if (saved) {
+      nodes = saved.doc.children;
+      deps = saved.doc.monads;
+    } else nodes = autoGroup(importSvgText(text).nodes);
+  }
+  if (!nodes.length) throw new Error("no shapes in it");
+  return itemFromNodes(nodes, name, deps);
+}
+
+function itemFromNodes(nodes: SceneNode[], name: string, deps: Monad[] = []): LibraryItem {
+  const b = listBounds({ ...newDoc(), monads: deps }, nodes);
+  const c = b ? boxCenter(b) : { x: 0, y: 0 };
+  const now = Date.now();
+  // Moved as a group: repeats inside keep their centers, which live in the same space as the shapes.
+  const children = [newGroup(nodes, name, translate(-c.x, -c.y))];
+  return { id: uid("lib"), name, tags: [], source: null, createdAt: now, updatedAt: now, deps, monad: { id: uid("mo"), name, createdAt: now, children } };
+}
+
+const DROP_STEP = 60;
+export const isArtworkFile = (f: File) => /\.(svg|ai)$/i.test(f.name) || f.type === "image/svg+xml";
+
+/** Files dropped on the canvas: each becomes a monad, placed where it was dropped. */
+export async function placeDroppedFiles(files: File[], at: Pt) {
+  let placed = 0;
+  for (const f of files) {
+    try {
+      const item = await itemFromFile(f);
+      const off = (placed * DROP_STEP) / useUiStore.getState().viewport.k;
+      if (placeItem(item, { x: at.x + off, y: at.y + off })) placed++;
+    } catch (e) {
+      toast(`Couldn't read ${f.name}: ${(e as Error).message}`);
+    }
+  }
+}
+
+/** Files dropped on the Monads panel: added to this design, not placed. */
+export async function addDroppedMonads(files: File[]) {
+  let n = 0;
+  for (const f of files) {
+    try {
+      const item = await itemFromFile(f);
+      useDocStore.getState().commit((d) => ({ ...d, monads: [...d.monads, ...monadsToAdd(d, item)] }));
+      n++;
+    } catch (e) {
+      toast(`Couldn't read ${f.name}: ${(e as Error).message}`);
+    }
+  }
+  if (n) toast(`Added ${n} monad${n === 1 ? "" : "s"}. Drag onto the canvas to place.`);
+}
+
+/** Place a library item or starter motif with its middle at a canvas point, and select it. */
+export function placeItem(item: LibraryItem, at: Pt): boolean {
+  const { doc } = useDocStore.getState();
+  // A starter already used in this design is the same monad, not a second copy of it.
+  const known = item.monad.starter ? doc.monads.find((m) => m.starter === item.monad.starter) : undefined;
+  return placeMonadAt(known?.id ?? item.monad.id, at, known ? [] : monadsToAdd(doc, item));
+}
+
+export function placeMonadAt(monadId: string, at: Pt, add: Monad[] = []): boolean {
+  const ui = useUiStore.getState();
+  if (penInProgress()) finishPen(false);
+  if (!useDocStore.getState().placeMonad(monadId, at, add)) {
+    toast("A monad can't be placed inside itself.");
+    return false;
+  }
+  if (ui.tool !== "select") ui.setTool("select");
+  return true;
+}
+
 // --- Starter motifs bundled with the app (your v1 seed library) -------------
 
 const starters = import.meta.glob("/motif-seed-library/svg/*.svg", { query: "?raw", import: "default" });
+const starterItems = new Map<string, Promise<LibraryItem | null>>();
+const STARTER_SIZE = 600;
 
 export function starterNames(): string[] {
   return Object.keys(starters)
@@ -169,12 +257,29 @@ export function starterNames(): string[] {
     .sort();
 }
 
-export async function addStarterMonad(name: string) {
-  const key = Object.keys(starters).find((p) => p.endsWith(`/${name}.svg`));
-  if (!key) return;
-  const text = (await starters[key]()) as string;
-  const r = importSvgText(text);
-  const n = addMonadsFromNodes([newGroup(r.nodes, name)], name);
-  toast(`Added "${name}" to your monads.`);
-  return n;
+/** "flowers-grouped-05" reads better as "Flower 5". */
+export function starterLabel(name: string): string {
+  const flower = /^flowers-grouped-0*(\d+)$/.exec(name);
+  if (flower) return `Flower ${flower[1]}`;
+  const words = name.replace(/-/g, " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/** A starter motif as a library item, at an even size. Read once, when its tile first shows. */
+export function starterItem(name: string): Promise<LibraryItem | null> {
+  let p = starterItems.get(name);
+  if (!p) {
+    p = (async () => {
+      const key = Object.keys(starters).find((k) => k.endsWith(`/${name}.svg`));
+      if (!key) return null;
+      const r = importSvgText((await starters[key]()) as string);
+      const b = listBounds(newDoc(), r.nodes);
+      if (!b) return null;
+      const s = STARTER_SIZE / Math.max(b.w, b.h, 1);
+      const item = itemFromNodes([newGroup(r.nodes, starterLabel(name), scale(s))], starterLabel(name));
+      return { ...item, id: `starter:${name}`, monad: { ...item.monad, starter: name } };
+    })().catch(() => null);
+    starterItems.set(name, p);
+  }
+  return p;
 }

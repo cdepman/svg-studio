@@ -8,7 +8,7 @@
 //   While the Pencil is down, touches are ignored (palm rejection).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
-import { useUiStore, type Viewport } from "../store/uiStore";
+import { panelCover, panelsOverlay, useUiStore, type Viewport } from "../store/uiStore";
 import { scopeChildren } from "../model/tree";
 import { listBounds } from "../model/bounds";
 import { MonadDefs, SceneNodes, type RenderCtx } from "../render/Scene";
@@ -60,7 +60,7 @@ function readTarget(el: Element | null): Target {
   return t;
 }
 
-export function fitViewport(box: { x: number; y: number; w: number; h: number }, width: number, height: number, pad = 60): Viewport {
+export function fitViewport(box: { x: number; y: number; w: number; h: number }, width: number, height: number, pad = 72): Viewport {
   const k = Math.min((width - pad * 2) / Math.max(box.w, 1), (height - pad * 2) / Math.max(box.h, 1));
   const kk = Math.max(0.02, Math.min(20, k));
   return { k: kk, x: width / 2 - (box.x + box.w / 2) * kk, y: height / 2 - (box.y + box.h / 2) * kk };
@@ -76,6 +76,8 @@ export function Canvas() {
   const fitRequest = useUiStore((s) => s.fitRequest);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
+  /** The view the last fit produced; still current means nobody has panned or zoomed since. */
+  const fitted = useRef<Viewport | null>(null);
 
   const ctx: RenderCtx = useMemo(() => ({ idp: "", tint: null, monads: doc.monads, interactive: true, liveEcho: true }), [doc.monads]);
   const css = useMemo(() => motionCss(doc), [doc]);
@@ -85,9 +87,16 @@ export function Canvas() {
   useLayoutEffect(() => {
     const el = svgRef.current;
     if (!el) return;
+    let last = el.getBoundingClientRect();
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
       setSize({ w: r.width, h: r.height });
+      if (!r.width || !last.width || (r.width === last.width && r.height === last.height)) return;
+      // A panel opened or closed: a fitted view stays fitted, any other keeps its middle.
+      const ui = useUiStore.getState();
+      if (ui.viewport === fitted.current) ui.requestFit();
+      else ui.setViewport({ ...ui.viewport, x: ui.viewport.x + (r.width - last.width) / 2, y: ui.viewport.y + (r.height - last.height) / 2 });
+      last = r;
     });
     ro.observe(el);
     const r = el.getBoundingClientRect();
@@ -104,8 +113,19 @@ export function Canvas() {
     const s = useDocStore.getState();
     const content = listBounds(s.doc, scopeChildren(s.doc, s.scope));
     const box = s.scope.kind === "doc" ? { x: 0, y: 0, w: s.doc.width, h: s.doc.height } : content ?? { x: -200, y: -200, w: 400, h: 400 };
-    useUiStore.getState().setViewport(fitViewport(box, r.width, r.height));
+    const cover = panelCover(useUiStore.getState());
+    const v = fitViewport(box, r.width - cover.l - cover.r, r.height);
+    fitted.current = { ...v, x: v.x + cover.l };
+    useUiStore.getState().setViewport(fitted.current);
   }, [fitRequest]);
+
+  // In portrait a panel covers part of the canvas without resizing it: keep a fitted view in the clear part.
+  const layersOpen = useUiStore((s) => s.layersOpen);
+  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    if (panelsOverlay() && fitted.current && ui.viewport === fitted.current) ui.requestFit();
+  }, [layersOpen, inspectorOpen]);
 
   // --- input
   const pointers = useRef(new Map<number, PointerRec>());
@@ -395,8 +415,6 @@ export function Canvas() {
   // Leaving a tool mid-gesture cancels it cleanly.
   useEffect(() => () => TOOLS[tool].cancel?.(), [tool]);
 
-  const monadName = scope.kind === "monad" ? doc.monads.find((m) => m.id === scope.monadId)?.name : null;
-
   return (
     <div className="canvas-wrap">
       <svg
@@ -427,19 +445,6 @@ export function Canvas() {
       </svg>
       <SelectionBar size={size} hasPuck={hasTouch} />
       {hasTouch && <ModifierPuck />}
-      {monadName && (
-        <div className="scope-banner">
-          Editing monad <b>{monadName}</b>
-          <button
-            onClick={() => {
-              useDocStore.getState().exitMonad();
-              useUiStore.getState().requestFit();
-            }}
-          >
-            Done
-          </button>
-        </div>
-      )}
     </div>
   );
 }

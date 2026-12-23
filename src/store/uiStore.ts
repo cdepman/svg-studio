@@ -12,11 +12,24 @@ export interface Viewport {
   k: number;
 }
 
+/** Narrow screens (iPad portrait, Split View): side panels lie over the canvas. Same width as in styles.css. */
+export function panelsOverlay(): boolean {
+  return typeof window !== "undefined" && window.innerWidth <= 1100;
+}
+
+/** How much of the canvas the open side panels cover, left and right. Widths as in styles.css. */
+export function panelCover(s: Pick<UiStore, "layersOpen" | "inspectorOpen">): { l: number; r: number } {
+  const over = panelsOverlay();
+  return { l: over && s.layersOpen ? 270 : 0, r: over && s.inspectorOpen ? 320 : 0 };
+}
+
 export interface AnchorRef {
   nodeId: string;
   sub: number;
   index: number;
 }
+
+export type LeftTab = "monads" | "layers";
 
 interface Settings {
   pencilMode: PencilMode;
@@ -34,6 +47,8 @@ interface Settings {
   /** Modifier puck position as fractions of the canvas (0..1). */
   puckX: number;
   puckY: number;
+  /** What the left panel shows when it is open. */
+  leftTab: LeftTab;
 }
 
 const DEFAULTS: Settings = {
@@ -49,6 +64,7 @@ const DEFAULTS: Settings = {
   fingerDraws: false,
   puckX: 0.05,
   puckY: 0.8,
+  leftTab: "monads",
 };
 
 const KEY = "rrs2.settings";
@@ -110,6 +126,8 @@ export interface UiStore {
   spendAlt(): void;
   setPlaying(v: boolean): void;
   togglePanel(p: "layersOpen" | "inspectorOpen" | "galleryOpen", v?: boolean): void;
+  /** Open the left panel on a tab, or close it if that tab is already showing. */
+  toggleLeft(tab: LeftTab): void;
   setAnchor(a: AnchorRef | null): void;
   setAnchors(list: AnchorRef[], primary?: AnchorRef | null): void;
   showToast(msg: string): void;
@@ -132,7 +150,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   altUsed: false,
   playing: true,
   layersOpen: typeof window !== "undefined" ? window.innerWidth > 1300 : true,
-  inspectorOpen: true,
+  inspectorOpen: !panelsOverlay(),
   galleryOpen: false,
   anchor: null,
   anchors: [],
@@ -178,7 +196,16 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ playing });
   },
   togglePanel(p, v) {
-    set({ [p]: v ?? !get()[p] } as Partial<UiStore>);
+    const open = v ?? !get()[p];
+    set({ [p]: open } as Partial<UiStore>);
+    // Two panels over a narrow canvas would hide it: the newest one stays.
+    if (p === "inspectorOpen" && open && panelsOverlay()) set({ layersOpen: false });
+  },
+  toggleLeft(leftTab) {
+    const s = get();
+    if (s.layersOpen && s.settings.leftTab === leftTab) return set({ layersOpen: false });
+    s.setSettings({ leftTab });
+    set({ layersOpen: true, ...(panelsOverlay() ? { inspectorOpen: false } : null) });
   },
   setAnchor(anchor) {
     set({ anchor, anchors: anchor ? [anchor] : [] });

@@ -90,3 +90,13 @@ export function listBounds(doc: Doc, nodes: SceneNode[]): Box | null {
   for (const n of nodes) if (n.visible) b = unionBox(b, nodeBounds(doc, n, true));
   return b;
 }
+
+/** Scale for newly placed artwork: its own size, unless that would swamp the artboard or be a speck on it. */
+export function placeScale(box: Box | null, doc: Pick<Doc, "width" | "height">): number {
+  const size = box ? Math.max(box.w, box.h) : 0;
+  if (!size) return 1;
+  const board = Math.min(doc.width, doc.height);
+  if (size > board * 0.6) return (board * 0.4) / size;
+  if (size < board * 0.05) return (board * 0.15) / size;
+  return 1;
+}

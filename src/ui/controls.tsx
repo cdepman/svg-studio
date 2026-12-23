@@ -3,6 +3,8 @@
 // commits once on release.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDocStore } from "../store/docStore";
+import { useUiStore } from "../store/uiStore";
+import { Icon } from "./icons";
 import type { Doc } from "../model/types";
 
 export function Section({ title, children, right, defaultOpen = true }: { title: string; children: ReactNode; right?: ReactNode; defaultOpen?: boolean }) {
@@ -10,7 +12,9 @@ export function Section({ title, children, right, defaultOpen = true }: { title:
   return (
     <section className="section">
       <header onClick={() => setOpen(!open)}>
-        <span className={open ? "chev open" : "chev"}>›</span>
+        <svg className={open ? "chev open" : "chev"} viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M5.5 3 L11 8 L5.5 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         <h3>{title}</h3>
         <div className="section-right" onClick={(e) => e.stopPropagation()}>
           {right}
@@ -18,6 +22,19 @@ export function Section({ title, children, right, defaultOpen = true }: { title:
       </header>
       {open && <div className="section-body">{children}</div>}
     </section>
+  );
+}
+
+/** Title row of a left panel, with a way to close it. */
+export function PanelHead({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <header className="panel-head">
+      <h2>{title}</h2>
+      {children}
+      <button className="mini" title={`Close ${title}`} onClick={() => useUiStore.getState().togglePanel("layersOpen", false)}>
+        <Icon.close />
+      </button>
+    </header>
   );
 }
 

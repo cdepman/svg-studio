@@ -50,14 +50,12 @@ export function TopBar() {
   const playing = useUiStore((s) => s.playing);
   const updateReady = useUiStore((s) => s.updateReady);
   const penActive = useOverlay((s) => !!s.pen);
-  const layersOpen = useUiStore((s) => s.layersOpen);
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const ds = useDocStore.getState();
   const ui = useUiStore.getState();
   return (
     <header className="topbar">
-      <IconButton icon={<Icon.grid />} title="Gallery" onClick={() => ui.togglePanel("galleryOpen", true)} />
-      <IconButton icon={<Icon.layers />} title="Layers" active={layersOpen} onClick={() => ui.togglePanel("layersOpen")} />
+      <IconButton icon={<Icon.grid />} label="Gallery" onClick={() => ui.togglePanel("galleryOpen", true)} />
       <input className="doc-name" value={name} onChange={(e) => ds.commit((d) => ({ ...d, name: e.target.value }), "rename")} aria-label="Document name" />
       <div className="spacer" />
       {updateReady && (
@@ -106,9 +104,19 @@ export function ToolRail() {
   const tool = useUiStore((s) => s.tool);
   const multi = useUiStore((s) => s.multi);
   const settings = useUiStore((s) => s.settings);
+  const left = useUiStore((s) => (s.layersOpen ? s.settings.leftTab : null));
   const ui = useUiStore.getState();
   return (
     <nav className="toolrail">
+      <button className={left === "monads" ? "tool open" : "tool"} aria-pressed={left === "monads"} onClick={() => ui.toggleLeft("monads")} title="Monads: drag one onto the canvas">
+        <Icon.monad />
+        <span>Monads</span>
+      </button>
+      <button className={left === "layers" ? "tool open" : "tool"} aria-pressed={left === "layers"} onClick={() => ui.toggleLeft("layers")} title="Layers">
+        <Icon.layers />
+        <span>Layers</span>
+      </button>
+      <div className="rail-sep" />
       {TOOLS.map((t) => (
         <button key={t.id} className={tool === t.id ? "tool on" : "tool"} onClick={() => ui.setTool(t.id)} title={`${t.label} (${t.key})`}>
           <t.icon />
@@ -124,12 +132,12 @@ export function ToolRail() {
       <label className="swatch" title="Fill for new shapes">
         <input type="color" value={settings.fill} onChange={(e) => ui.setSettings({ fill: e.target.value })} />
         <i style={{ background: settings.fill }} />
-        <span>New fill</span>
+        <span>Fill</span>
       </label>
       <label className="swatch stroke" title="Stroke for new lines">
         <input type="color" value={settings.stroke} onChange={(e) => ui.setSettings({ stroke: e.target.value })} />
         <i style={{ borderColor: settings.stroke }} />
-        <span>New line</span>
+        <span>Line</span>
       </label>
     </nav>
   );
@@ -140,15 +148,7 @@ function SelectionActions() {
   const doc = useDocStore((s) => s.doc);
   const scope = useDocStore((s) => s.scope);
   const ds = useDocStore.getState();
-  if (!sel.length) {
-    return (
-      <span className="ctx-hint">
-        {hasTouch
-          ? "Tap to select. Tap ⇧ puck to multi-select, or slide it outward, let go & drag a shape to copy."
-          : "Click to select. Shift-click to multi-select, Option-drag to copy."}
-      </span>
-    );
-  }
+  if (!sel.length) return null;
   const nodes = scopeChildren(doc, scope);
   const items = sel.map((id) => findNode(nodes, id)).filter(Boolean);
   const one = items.length === 1 ? items[0]! : null;
@@ -157,9 +157,6 @@ function SelectionActions() {
   return (
     <>
       <IconButton icon={<Icon.copy />} label="Duplicate" onClick={() => ds.duplicateSelection()} />
-      <IconButton icon={<Icon.trash />} label="Delete" onClick={() => ds.deleteSelection()} />
-      <IconButton icon={<Icon.front />} label="Forward" onClick={() => ds.zOrder("forward")} />
-      <IconButton icon={<Icon.back />} label="Back" onClick={() => ds.zOrder("backward")} />
       {many && <IconButton icon={<Icon.group />} label="Group" onClick={() => ds.group()} />}
       {one?.type === "group" && <IconButton icon={<Icon.ungroup />} label="Ungroup" onClick={() => ds.ungroupSelection()} />}
       <span className="ctx-sep" />
@@ -193,7 +190,7 @@ function SelectionActions() {
           label="Make monad"
           onClick={() => {
             ds.makeMonad();
-            useUiStore.getState().showToast("Saved as a monad. Find it under Layers › Monads.");
+            useUiStore.getState().showToast("Saved as a monad. Find it in the Monads panel.");
           }}
         />
       )}
@@ -206,7 +203,9 @@ export function ContextBar() {
   const tool = useUiStore((s) => s.tool);
   const s = useUiStore((st) => st.settings);
   const anchors = useUiStore((st) => st.anchors);
+  const nothing = useDocStore((st) => !st.selection.length);
   const ui = useUiStore.getState();
+  if (tool === "select" && nothing) return null;
   return (
     <div className="contextbar">
       {tool === "select" && <SelectionActions />}
@@ -270,6 +269,52 @@ export function ContextBar() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Shown while a monad is open for editing. */
+export function ScopeBanner() {
+  const name = useDocStore((s) => (s.scope.kind === "monad" ? s.doc.monads.find((m) => s.scope.kind === "monad" && m.id === s.scope.monadId)?.name : undefined));
+  if (name === undefined) return null;
+  return (
+    <div className="scope-banner">
+      Editing monad <b>{name}</b>
+      <button
+        onClick={() => {
+          useDocStore.getState().exitMonad();
+          useUiStore.getState().requestFit();
+        }}
+      >
+        Done
+      </button>
+    </div>
+  );
+}
+
+/** A blank design says how to begin. */
+export function EmptyCanvas() {
+  const empty = useDocStore((s) => s.scope.kind === "doc" && !s.doc.children.length);
+  const booted = useUiStore((s) => s.booted);
+  const idle = useUiStore((s) => s.tool === "select");
+  const monadsOpen = useUiStore((s) => s.layersOpen && s.settings.leftTab === "monads");
+  const busy = useOverlay((s) => s.dragging);
+  if (!empty || !booted || !idle || busy) return null;
+  const ui = useUiStore.getState();
+  return (
+    <div className="empty-canvas">
+      <h2>Start with a monad</h2>
+      <p>{monadsOpen ? "Drag one in from the panel on the left" : "Drag one in from the Monads panel"}, drop in an .svg or .ai file, or draw your own.</p>
+      <div>
+        {!monadsOpen && (
+          <button className="primary" onClick={() => ui.toggleLeft("monads")}>
+            <Icon.monad /> Open Monads
+          </button>
+        )}
+        <button className={monadsOpen ? "primary" : "secondary"} onClick={() => ui.setTool("pencil")}>
+          <Icon.pencil /> Draw
+        </button>
+      </div>
     </div>
   );
 }

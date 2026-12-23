@@ -7,8 +7,9 @@
 import type { Doc, Monad, SceneNode } from "../model/types";
 import { listBounds } from "../model/bounds";
 import { boxCenter } from "../model/pathGeom";
-import { findMonad, findNode, inPaintOrder, referencedMonads, topLevelIds, worldMatrix } from "../model/tree";
-import { multiply, translate } from "../model/matrix";
+import { findMonad, findNode, inPaintOrder, referencedMonads, parentMatrix, topLevelIds } from "../model/tree";
+import { translate } from "../model/matrix";
+import { moveNodeBy } from "../model/modifiers";
 import { newDoc, newInstance } from "../model/defaults";
 import { uid } from "../model/ids";
 import { exportSvg } from "./exportSvg";
@@ -63,10 +64,10 @@ export function itemFromSelection(doc: Doc, nodes: SceneNode[], selection: strin
   const ids = inPaintOrder(nodes, topLevelIds(nodes, selection));
   if (!ids.length) return null;
   const items = ids.map((id) => findNode(nodes, id)!).filter(Boolean);
-  const world = items.map((n) => ({ ...n, transform: worldMatrix(nodes, n.id) }));
+  const world = items.map((n) => moveNodeBy(n, parentMatrix(nodes, n.id)));
   const b = listBounds(doc, world);
   const c = b ? boxCenter(b) : { x: 0, y: 0 };
-  const children = world.map((n) => ({ ...n, transform: multiply(translate(-c.x, -c.y), n.transform) }));
+  const children = world.map((n) => moveNodeBy(n, translate(-c.x, -c.y)));
   // Imported files name things "Layer_1-2" or "Group 7"; a name from the source reads better.
   const own = items.length === 1 ? items[0].name : "";
   const generic = !own || /^(layer|group|shape|path|monad|clip[- ]?group)?[\s_\-\d]*$/i.test(own);

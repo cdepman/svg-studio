@@ -1,11 +1,14 @@
 import { useEffect } from "react";
 import { Canvas } from "./canvas/Canvas";
-import { ContextBar, ToolRail, TopBar } from "./ui/Chrome";
+import { ContextBar, EmptyCanvas, ScopeBanner, ToolRail, TopBar } from "./ui/Chrome";
 import { LayersPanel } from "./ui/LayersPanel";
+import { MonadsPanel } from "./ui/MonadsPanel";
+import { FileDrop } from "./ui/FileDrop";
+import { PlacingGhost, usePlacing } from "./ui/placing";
 import { Inspector } from "./ui/Inspector";
 import { Gallery } from "./ui/Gallery";
 import { useDocStore } from "./store/docStore";
-import { useUiStore } from "./store/uiStore";
+import { panelsOverlay, useUiStore } from "./store/uiStore";
 import { currentDocId, loadDoc, rememberCurrent, requestPersistence, saveDoc } from "./io/persist";
 import { thumbnailSvg } from "./io/exportSvg";
 import { finishPen, penInProgress, penUndo } from "./tools/penTool";
@@ -144,26 +147,47 @@ function useShortcuts() {
   }, []);
 }
 
+/** Turned to portrait with both side panels open, they would cover the canvas: keep the left one. */
+function useOnePanelWhenNarrow() {
+  useEffect(() => {
+    const fit = () => {
+      const ui = useUiStore.getState();
+      if (panelsOverlay() && ui.layersOpen && ui.inspectorOpen) ui.togglePanel("inspectorOpen", false);
+    };
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+}
+
 export function App() {
   useBoot();
   useAutosave();
   useShortcuts();
+  useOnePanelWhenNarrow();
   const layersOpen = useUiStore((s) => s.layersOpen);
+  const leftTab = useUiStore((s) => s.settings.leftTab);
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  const placing = usePlacing((s) => !!s.piece && s.out);
   const toast = useUiStore((s) => s.toast);
   return (
-    <div className="app">
+    <div className={placing ? "app placing" : "app"}>
       <TopBar />
       <div className="workspace">
         <ToolRail />
-        {layersOpen && <LayersPanel />}
+        {layersOpen && (leftTab === "monads" ? <MonadsPanel /> : <LayersPanel />)}
         <main className="stage">
-          <ContextBar />
           <Canvas />
+          <EmptyCanvas />
+          <div className="stage-top">
+            <ScopeBanner />
+            <ContextBar />
+          </div>
         </main>
         {inspectorOpen && <Inspector />}
       </div>
       <Gallery />
+      <PlacingGhost />
+      <FileDrop />
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

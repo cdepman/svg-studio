@@ -1,5 +1,6 @@
 // Right-hand inspector: appearance, repeat modifiers and motion for the
 // selection, or document settings when nothing is selected.
+import { useMemo } from "react";
 import { useDocStore } from "../store/docStore";
 import type { Doc, EchoModifier, EchoMotion, GradientStop, MirrorModifier, Modifier, ModifierKind, Motion, Paint, PathNode, RadialModifier, ScatterModifier, SceneNode } from "../model/types";
 import { findNode, scopeChildren, walk } from "../model/tree";
@@ -76,6 +77,38 @@ function toKind(p: Paint, kind: Paint["kind"]): Paint {
   }
 }
 
+const MAX_SWATCHES = 14;
+
+/** Solid colors already in the design, most used first. */
+function designColors(doc: Doc): string[] {
+  const uses = new Map<string, number>();
+  const count = (n: SceneNode) => {
+    if (n.type !== "path") return;
+    for (const p of [n.style.fill, n.style.stroke]) {
+      if (p.kind !== "solid") continue;
+      const c = p.color.toLowerCase();
+      uses.set(c, (uses.get(c) ?? 0) + 1);
+    }
+  };
+  walk(doc.children, count);
+  for (const m of doc.monads) walk(m.children, count);
+  return [...uses].sort((a, b) => b[1] - a[1]).slice(0, MAX_SWATCHES).map(([c]) => c);
+}
+
+function DesignColors({ current, label, onPick }: { current: string; label: string; onPick: (c: string) => void }) {
+  // While a color is being dragged in the picker, keep the row still.
+  const doc = useDocStore((s) => s.gestureBase ?? s.doc);
+  const colors = useMemo(() => designColors(doc), [doc]);
+  if (colors.length < 2) return null;
+  return (
+    <div className="design-colors" role="group" aria-label={`${label}: colors in this design`}>
+      {colors.map((c) => (
+        <button key={c} className={c === current.toLowerCase() ? "on" : ""} style={{ background: c }} title={c} aria-label={c} onClick={() => onPick(c)} />
+      ))}
+    </div>
+  );
+}
+
 function PaintEditor({ label, paint, apply }: { label: string; paint: Paint; apply: (d: Doc, p: Paint) => Doc }) {
   const set = (p: Paint) => useDocStore.getState().commit((d) => apply(d, p));
   return (
@@ -98,6 +131,9 @@ function PaintEditor({ label, paint, apply }: { label: string; paint: Paint; app
           <DocColor value={paint.color} apply={(d, c) => apply(d, { kind: "solid", color: c })} />
           <span className="mono">{paint.color}</span>
         </div>
+      )}
+      {paint.kind === "solid" && (
+        <DesignColors current={paint.color} label={label} onPick={(c) => set({ kind: "solid", color: c })} />
       )}
       {(paint.kind === "linear" || paint.kind === "radial") && (
         <>
@@ -404,6 +440,9 @@ export function Inspector() {
           <b>{selected.length} selected</b>
         )}
         <span className="muted">{single ? (single.type === "instance" ? "monad" : single.type) : ""}</span>
+        <button className="mini" title="Delete selection" onClick={() => useDocStore.getState().deleteSelection()}>
+          <Icon.trash />
+        </button>
       </div>
       {first && (
         <Section title="Appearance">
@@ -421,6 +460,8 @@ export function Inspector() {
           )}
         </Section>
       )}
+      {single && <ModifierStack node={single} />}
+      {single && <MotionSection node={single} />}
       <Section title="Layer" defaultOpen={!first}>
         <DocSlider
           label="Opacity"
@@ -431,8 +472,6 @@ export function Inspector() {
           format={(v) => `${Math.round(v)}%`}
         />
       </Section>
-      {single && <ModifierStack node={single} />}
-      {single && <MotionSection node={single} />}
     </div>
   );
 }

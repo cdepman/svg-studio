@@ -27,7 +27,11 @@ export function Gallery() {
     readLegacyDocs().then((l) => setLegacy(l.length));
   };
   useEffect(() => {
-    if (open) refresh();
+    if (!open) return;
+    refresh();
+    // The last edits may still be on their way to storage (see useAutosave): pick up their thumbnail.
+    const t = setTimeout(refresh, 1000);
+    return () => clearTimeout(t);
   }, [open]);
   if (!open) return null;
 

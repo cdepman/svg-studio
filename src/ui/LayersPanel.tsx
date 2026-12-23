@@ -1,19 +1,17 @@
-// Left panel: the layer tree (front on top) and the monad library.
+// Left panel: the layer tree, front on top.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDocStore } from "../store/docStore";
 import { isAdding, useUiStore } from "../store/uiStore";
-import type { Monad, SceneNode } from "../model/types";
+import type { SceneNode } from "../model/types";
 import { findNode, scopeChildren } from "../model/tree";
-import { listBounds, nodeBounds } from "../model/bounds";
+import { nodeBounds } from "../model/bounds";
 import { groupRuns } from "../io/autoGroup";
 import { withScopeChildren } from "../model/tree";
 import { Icon } from "./icons";
 import { paintSwatch } from "../render/paint";
 import { countCopies } from "../model/modifiers";
-import { addStarterMonad, starterNames } from "./fileActions";
 import { hasMotion } from "../model/defaults";
-import { useLibraryStore } from "../store/libraryStore";
-import { itemThumbnail, type LibraryItem } from "../io/library";
+import { PanelHead } from "./controls";
 
 type Drop = { id: string; where: "before" | "after" | "inside" } | null;
 
@@ -212,7 +210,7 @@ function LayerTree() {
 
   return (
     <div className="layer-tree" ref={treeRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
-      {nodes.length === 0 && <p className="empty">Nothing here yet. Draw with the Pencil, or import an SVG.</p>}
+      {nodes.length === 0 && <p className="empty">Nothing here yet. Draw with the Pencil, or drag in a monad.</p>}
       {canTidy && (
         <button className="text-btn tidy-btn" onClick={tidy} title="Group neighbouring shapes that repeat: same-color runs, and motifs drawn several times">
           Tidy {nodes.length} layers into groups
@@ -225,212 +223,11 @@ function LayerTree() {
   );
 }
 
-function MonadThumb({ monad, monads }: { monad: Monad; monads: Monad[] }) {
-  const box = useMemo(() => listBounds({ monads } as never, monad.children), [monad, monads]);
-  if (!box) return <svg className="monad-thumb" />;
-  const pad = Math.max(box.w, box.h) * 0.08;
-  return (
-    <svg className="monad-thumb" viewBox={`${box.x - pad} ${box.y - pad} ${box.w + pad * 2} ${box.h + pad * 2}`}>
-      <use href={`#mo-${monad.id}`} />
-    </svg>
-  );
-}
-
-function MonadLibrary() {
-  const doc = useDocStore((s) => s.doc);
-  return (
-    <>
-      <div className="starter-head">In this design</div>
-      {doc.monads.length ? <MonadCards /> : (
-        <p className="empty">
-          No monads yet. Select something you drew and tap <b>Make monad</b>. A monad is reusable: place it as many times as you like, and editing it updates every copy.
-        </p>
-      )}
-      <SharedLibrary />
-      <StarterLibrary />
-    </>
-  );
-}
-
-const thumbCache = new Map<string, string>();
-function libThumb(item: LibraryItem): string {
-  const key = `${item.id}:${item.updatedAt}`;
-  let t = thumbCache.get(key);
-  if (t === undefined) {
-    try {
-      // As an image, so ids inside the SVG can't clash with the canvas.
-      t = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(itemThumbnail(item))}`;
-    } catch {
-      t = "";
-    }
-    thumbCache.set(key, t);
-  }
-  return t;
-}
-
-/** Monads saved outside any one design: harvest, tag, search, place anywhere. */
-function SharedLibrary() {
-  const { items, loaded, refresh } = useLibraryStore();
-  const [q, setQ] = useState("");
-  const [tag, setTag] = useState<string | null>(null);
-  useEffect(() => {
-    if (!loaded) refresh();
-  }, [loaded, refresh]);
-  const tags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))].sort(), [items]);
-  const shown = items.filter((i) => {
-    if (tag && !i.tags.includes(tag)) return false;
-    const needle = q.trim().toLowerCase();
-    return !needle || [i.name, i.source ?? "", ...i.tags].some((s) => s.toLowerCase().includes(needle));
-  });
-  return (
-    <>
-      <div className="starter-head">Your library{items.length ? ` (${items.length})` : ""}</div>
-      {items.length ? (
-        <>
-          <div className="lib-filter">
-            <input type="text" placeholder="Search name, tag or source" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          {tags.length > 0 && (
-            <div className="lib-tags">
-              {tags.map((t) => (
-                <button key={t} className={t === tag ? "on" : ""} onClick={() => setTag(t === tag ? null : t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="monad-grid">
-            {shown.map((i) => (
-              <LibraryCard key={i.id} item={i} />
-            ))}
-          </div>
-          {!shown.length && <p className="empty">Nothing matches.</p>}
-        </>
-      ) : (
-        <p className="empty">
-          Your library is shared by all your designs. Select shapes in any design (an archive piece works well) and tap <b>To library</b>, or tap the library button on a monad above.
-        </p>
-      )}
-    </>
-  );
-}
-
-function LibraryCard({ item }: { item: LibraryItem }) {
-  const lib = useLibraryStore.getState();
-  const [name, setName] = useState(item.name);
-  const [tags, setTags] = useState(item.tags.join(", "));
-  useEffect(() => {
-    setName(item.name);
-    setTags(item.tags.join(", "));
-  }, [item]);
-  const thumb = useMemo(() => libThumb(item), [item]);
-  const commit = () => {
-    const nextTags = [...new Set(tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
-    if (name.trim() === item.name && nextTags.join(",") === item.tags.join(",")) return;
-    lib.save({ ...item, name: name.trim() || item.name, tags: nextTags, monad: { ...item.monad, name: name.trim() || item.name } });
-  };
-  return (
-    <div className="monad-card">
-      <button className="lib-thumb" title="Place in this design" onClick={() => lib.place(item)}>
-        {thumb && <img src={thumb} alt="" />}
-      </button>
-      <input className="monad-name" value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} />
-      <input className="lib-tag-input" value={tags} placeholder="tags, comma separated" onChange={(e) => setTags(e.target.value)} onBlur={commit} />
-      {item.source && <div className="lib-source">from {item.source}</div>}
-      <div className="monad-actions">
-        <button className="text-btn" onClick={() => lib.place(item)}>
-          Place
-        </button>
-        <button
-          className="mini"
-          title="Remove from library"
-          onClick={() => {
-            if (confirm(`Remove "${item.name}" from your library? Designs that use it keep their copy.`)) lib.remove(item.id);
-          }}
-        >
-          <Icon.trash />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function StarterLibrary() {
-  const names = useMemo(starterNames, []);
-  if (!names.length) return null;
-  return (
-    <>
-      <div className="starter-head">Starter motifs</div>
-      <div className="starter-list">
-        {names.map((n) => (
-          <button key={n} onClick={() => addStarterMonad(n)}>
-            {n}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function MonadCards() {
-  const doc = useDocStore((s) => s.doc);
-  const scope = useDocStore((s) => s.scope);
-  const ds = useDocStore.getState();
-  const ui = useUiStore.getState();
-  return (
-    <div className="monad-grid">
-      {doc.monads.map((m) => (
-        <div key={m.id} className={scope.kind === "monad" && scope.monadId === m.id ? "monad-card active" : "monad-card"}>
-          <MonadThumb monad={m} monads={doc.monads} />
-          <input className="monad-name" value={m.name} onChange={(e) => ds.renameMonad(m.id, e.target.value)} />
-          <div className="monad-actions">
-            <button className="text-btn" onClick={() => ds.addMonadInstance(m.id)}>
-              Place
-            </button>
-            <button
-              className="text-btn"
-              onClick={() => {
-                ds.enterMonad(m.id);
-                ui.requestFit();
-              }}
-            >
-              Edit
-            </button>
-            <button className="mini" title="Save to your library" onClick={() => useLibraryStore.getState().addDocMonad(m.id)}>
-              <Icon.plus />
-            </button>
-            <button
-              className="mini"
-              onClick={() => {
-                const before = useDocStore.getState().doc.monads.length;
-                ds.deleteMonad(m.id);
-                if (useDocStore.getState().doc.monads.length === before) ui.showToast("This monad is still placed somewhere. Delete its copies first.");
-              }}
-              title="Delete monad"
-            >
-              <Icon.trash />
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function LayersPanel() {
-  const [tab, setTab] = useState<"layers" | "monads">("layers");
-  const monadCount = useDocStore((s) => s.doc.monads.length);
   return (
-    <div className="layers-panel">
-      <div className="tabs">
-        <button className={tab === "layers" ? "on" : ""} onClick={() => setTab("layers")}>
-          Layers
-        </button>
-        <button className={tab === "monads" ? "on" : ""} onClick={() => setTab("monads")}>
-          Monads{monadCount ? ` (${monadCount})` : ""}
-        </button>
-      </div>
-      {tab === "layers" ? <LayerTree /> : <MonadLibrary />}
-    </div>
+    <aside className="layers-panel">
+      <PanelHead title="Layers" />
+      <LayerTree />
+    </aside>
   );
 }

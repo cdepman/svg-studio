@@ -499,10 +499,10 @@ export function importSvgText(text: string): ImportResult {
     if (n) nodes.push(n);
   }
 
-  // A full-bleed solid rectangle at the back is the background color.
+  // A full-bleed solid rectangle at the back is the background color. A lone shape filling the file is the artwork.
   let background: string | null = null;
   const first = nodes[0];
-  if (first?.type === "path" && first.style.fill.kind === "solid" && first.paths.length === 1 && first.opacity === 1) {
+  if (nodes.length > 1 && first?.type === "path" && first.style.fill.kind === "solid" && first.paths.length === 1 && first.opacity === 1) {
     const b = pathsBounds(transformPaths(first.transform, first.paths));
     if (b && b.x <= 1 && b.y <= 1 && b.w >= width - 2 && b.h >= height - 2) {
       background = first.style.fill.color;
